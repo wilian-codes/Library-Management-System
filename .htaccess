@@ -1,0 +1,10 @@
+# Never list a folder's files
+Options -Indexes
+
+# Planning files, SQL scripts and logs are not for the browser
+<FilesMatch "(?i)\.(md|sql|log|lock)$">
+    Require all denied
+</FilesMatch>
+
+# Hide dot files and folders such as .git and .gitignore
+RedirectMatch 404 "/\."

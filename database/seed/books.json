@@ -1,0 +1,72 @@
+{
+  "BAKE": [
+    { "title": "Bread: A Baker's Book of Techniques and Recipes", "authors": ["Jeffrey Hamelman"], "year": 2004 },
+    { "title": "Tartine Bread", "authors": ["Chad Robertson"], "year": 2010 },
+    { "title": "Flour Water Salt Yeast", "authors": ["Ken Forkish"], "year": 2012 },
+    { "title": "The Bread Baker's Apprentice", "authors": ["Peter Reinhart"], "year": 2001 },
+    { "title": "Crust and Crumb", "authors": ["Peter Reinhart"], "year": 1998 },
+    { "title": "Artisan Bread in Five Minutes a Day", "authors": ["Jeff Hertzberg", "Zoë François"], "year": 2007 },
+    { "title": "The Bread Bible", "authors": ["Rose Levy Beranbaum"], "year": 2003 },
+    { "title": "The Cake Bible", "authors": ["Rose Levy Beranbaum"], "year": 1988 },
+    { "title": "How to Bake", "authors": ["Paul Hollywood"], "year": 2012 },
+    { "title": "Baking: From My Home to Yours", "authors": ["Dorie Greenspan"], "year": 2006 },
+    { "title": "Dough", "authors": ["Richard Bertinet"], "year": 2005 },
+    { "title": "The Rye Baker", "authors": ["Stanley Ginsberg"], "year": 2016 }
+  ],
+  "PSTR": [
+    { "title": "The Professional Pastry Chef", "authors": ["Bo Friberg"], "year": 2002 },
+    { "title": "Advanced Bread and Pastry", "authors": ["Michel Suas"], "year": 2008 },
+    { "title": "Bouchon Bakery", "authors": ["Thomas Keller", "Sebastien Rouxel"], "year": 2012 },
+    { "title": "Chocolates and Confections", "authors": ["Peter Greweling"], "year": 2007 },
+    { "title": "Fine Chocolates", "authors": ["Jean-Pierre Wybauw"], "year": null },
+    { "title": "Pastry: Savory and Sweet", "authors": ["Michel Roux"], "year": 2008 },
+    { "title": "Tartine", "authors": ["Elisabeth Prueitt", "Chad Robertson"], "year": 2006 },
+    { "title": "The Art of French Pastry", "authors": ["Jacquy Pfeiffer", "Martha Rose Shulman"], "year": 2013 },
+    { "title": "Ladurée: The Sweet Recipes", "authors": ["Philippe Andrieu"], "year": null },
+    { "title": "Macarons", "authors": ["Pierre Hermé"], "year": null },
+    { "title": "Sweet", "authors": ["Yotam Ottolenghi", "Helen Goh"], "year": 2017 },
+    { "title": "The Pastry Chef's Companion", "authors": ["Glenn Rinsky", "Laura Halpin Rinsky"], "year": 2008 }
+  ],
+  "COOK": [
+    { "title": "Salt, Fat, Acid, Heat", "authors": ["Samin Nosrat"], "year": 2017 },
+    { "title": "The Food Lab", "authors": ["J. Kenji López-Alt"], "year": 2015 },
+    { "title": "On Food and Cooking", "authors": ["Harold McGee"], "year": 1984 },
+    { "title": "Mastering the Art of French Cooking", "authors": ["Julia Child", "Louisette Bertholle", "Simone Beck"], "year": 1961 },
+    { "title": "Ratio", "authors": ["Michael Ruhlman"], "year": 2009 },
+    { "title": "The French Laundry Cookbook", "authors": ["Thomas Keller"], "year": 1999 },
+    { "title": "Larousse Gastronomique", "authors": ["Prosper Montagné"], "year": 1938 },
+    { "title": "Kitchen Confidential", "authors": ["Anthony Bourdain"], "year": 2000 },
+    { "title": "Joy of Cooking", "authors": ["Irma S. Rombauer"], "year": 1931 },
+    { "title": "How to Cook Everything", "authors": ["Mark Bittman"], "year": 1998 },
+    { "title": "Plenty", "authors": ["Yotam Ottolenghi"], "year": 2010 },
+    { "title": "Memories of Philippine Kitchens", "authors": ["Amy Besa", "Romy Dorotan"], "year": 2006 }
+  ],
+  "BUSN": [
+    { "title": "Good to Great", "authors": ["Jim Collins"], "year": 2001 },
+    { "title": "The Lean Startup", "authors": ["Eric Ries"], "year": 2011 },
+    { "title": "Start with Why", "authors": ["Simon Sinek"], "year": 2009 },
+    { "title": "Leaders Eat Last", "authors": ["Simon Sinek"], "year": 2014 },
+    { "title": "The 7 Habits of Highly Effective People", "authors": ["Stephen R. Covey"], "year": 1989 },
+    { "title": "How to Win Friends and Influence People", "authors": ["Dale Carnegie"], "year": 1936 },
+    { "title": "The Goal", "authors": ["Eliyahu M. Goldratt", "Jeff Cox"], "year": 1984 },
+    { "title": "The Toyota Way", "authors": ["Jeffrey K. Liker"], "year": 2004 },
+    { "title": "Setting the Table", "authors": ["Danny Meyer"], "year": 2006 },
+    { "title": "Thinking, Fast and Slow", "authors": ["Daniel Kahneman"], "year": 2011 },
+    { "title": "Excel 2019 Bible", "authors": ["Michael Alexander", "Richard Kusleika", "John Walkenbach"], "year": 2018 },
+    { "title": "Atomic Habits", "authors": ["James Clear"], "year": 2018 }
+  ],
+  "SAFE": [
+    { "title": "HACCP: A Practical Approach", "authors": ["Sara Mortimore", "Carol Wallace"], "year": 1994 },
+    { "title": "Food Safety Culture", "authors": ["Frank Yiannas"], "year": 2009 },
+    { "title": "Food Safety = Behavior", "authors": ["Frank Yiannas"], "year": 2015 },
+    { "title": "Hygiene for Management", "authors": ["Richard A. Sprenger"], "year": null },
+    { "title": "ServSafe Manager", "authors": ["National Restaurant Association"], "year": null },
+    { "title": "Principles of Food Sanitation", "authors": ["Norman G. Marriott"], "year": null },
+    { "title": "Modern Food Microbiology", "authors": ["James M. Jay"], "year": null },
+    { "title": "Food Microbiology", "authors": ["Martin R. Adams", "Maurice O. Moss"], "year": null },
+    { "title": "Food Science", "authors": ["Norman N. Potter", "Joseph H. Hotchkiss"], "year": null },
+    { "title": "Poisoned", "authors": ["Jeff Benedict"], "year": 2011 },
+    { "title": "Mock Manual: Kitchen Hygiene Basics", "authors": [], "year": 2025, "type": "MANUAL" },
+    { "title": "Mock Magazine: Food Safety Monthly", "authors": [], "year": 2026, "type": "MAGAZINE" }
+  ]
+}

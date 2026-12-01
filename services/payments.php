@@ -1,0 +1,237 @@
+<?php
+// Cash memberships and voids. Online payments come in phase 4.
+
+require_once __DIR__ . '/borrowing.php';
+
+const PAYMENT_STATUSES = ['PAID', 'PENDING', 'FAILED', 'VOIDED'];
+const PAYMENT_METHODS = ['CASH', 'ONLINE'];
+
+/** Plans that can be bought now: id, name, months, price. */
+function active_plans(): array
+{
+    return rows_of('SELECT plan_id, name, months, price FROM dbo.libsys_membership_plans WHERE is_active = 1 AND deleted_at IS NULL ORDER BY months');
+}
+
+/** Why this member can't buy a membership, or null. */
+function buy_problem(array $member): ?string
+{
+    if (!$member['needs_membership']) {
+        return 'This member does not need a membership.';
+    }
+    if ($member['status'] !== 'ACTIVE') {
+        return 'The account is not active.';
+    }
+
+    // Nobody can lose a book, have the membership cancelled, and simply buy a new one.
+    $types = array_column(rows_of(
+        "SELECT type FROM dbo.libsys_penalties WHERE user_id = ? AND status = 'ACTIVE' AND type IN ('MEMBERSHIP_CANCELLED','REPLACEMENT')",
+        [$member['user_id']]
+    ), 'type');
+    if (count(array_unique($types)) === 2) {
+        return 'They must settle the lost book first.';
+    }
+
+    return count_of("SELECT COUNT(*) FROM dbo.libsys_transactions WHERE user_id = ? AND status = 'PENDING'", [$member['user_id']]) > 0
+        ? 'They have an online payment that is not finished.' : null;
+}
+
+/**
+ * Renewing early: the new period starts when the last one ends. Otherwise it starts now.
+ * One second earlier, because the column rounds up and it must already be running.
+ */
+function membership_start(int $userId): string
+{
+    return row_of(
+        "SELECT COALESCE(MAX(ends_at), CAST(DATEADD(SECOND, -1, GETDATE()) AS DATETIME2(0))) AS start
+         FROM dbo.libsys_memberships WHERE user_id = ? AND status = 'ACTIVE' AND ends_at > GETDATE()",
+        [$userId]
+    )['start'];
+}
+
+function is_renewal(int $userId): bool
+{
+    return count_of("SELECT COUNT(*) FROM dbo.libsys_memberships WHERE user_id = ? AND status IN ('ACTIVE','EXPIRED')", [$userId]) > 0;
+}
+
+/** $shownPrice is what the librarian saw, so a price that changed meanwhile isn't charged by surprise. */
+function sell_membership(array $staff, int $userId, int $planId, string $shownPrice): array
+{
+    $result = in_transaction(function () use ($staff, $userId, $planId, $shownPrice): array {
+        $member = load_member('u.user_id', $userId, lock: true);
+        if ($member === null) {
+            return ['error' => 'This account no longer exists.'];
+        }
+
+        $problem = is_own_account($staff, $userId) ? 'This is your own account. Another staff member must do it.' : buy_problem($member);
+        $plan = row_of('SELECT plan_id, name, months, price FROM dbo.libsys_membership_plans WITH (UPDLOCK, HOLDLOCK) WHERE plan_id = ? AND is_active = 1 AND deleted_at IS NULL', [$planId]);
+        if ($problem !== null || $plan === null) {
+            return ['error' => $problem ?? 'Choose a plan.'];
+        }
+        if ((float) $plan['price'] !== (float) $shownPrice) {
+            return ['error' => 'The price just changed. Scan the card again to see it.'];
+        }
+
+        $start = membership_start($userId);
+        $isRenewal = is_renewal($userId);
+
+        $membership = row_of(
+            "INSERT INTO dbo.libsys_memberships (user_id, plan_id, starts_at, ends_at, status)
+             OUTPUT INSERTED.membership_id, INSERTED.starts_at, INSERTED.ends_at
+             VALUES (?, ?, CAST(? AS DATETIME2(0)), DATEADD(MONTH, CAST(? AS INT), CAST(? AS DATETIME2(0))), 'ACTIVE')",
+            [$userId, $planId, $start, $plan['months'], $start]
+        );
+        $paymentId = row_of(
+            "INSERT INTO dbo.libsys_transactions (user_id, membership_id, type, amount, method, status, paid_at, recorded_by)
+             OUTPUT INSERTED.transaction_id VALUES (?, ?, ?, ?, 'CASH', 'PAID', GETDATE(), ?)",
+            [$userId, $membership['membership_id'], $isRenewal ? 'RENEWAL' : 'NEW_MEMBERSHIP', $plan['price'], $staff['user_id']]
+        )['transaction_id'];
+        audit_log($staff['user_id'], 'PAYMENT', 'transactions', $paymentId, null, ['plan' => $plan['name'], 'amount' => $plan['price'], 'method' => 'CASH']);
+
+        $lines = ["{$plan['name']}: " . format_money($plan['price']) . ' in cash', format_date($membership['starts_at']) . ' to ' . format_date($membership['ends_at'])];
+        $message = add_notification($userId, 'PAYMENT_RECEIPT', 'Payment receipt', implode("\n", $lines));
+
+        return ['receipt' => ['title' => 'Paid', 'name' => "{$member['first_name']} {$member['last_name']}", 'lines' => $lines, 'note' => 'Thank you.'], 'messages' => [$message]];
+    });
+
+    email_notifications($result['messages'] ?? []);
+    unset($result['messages']);
+
+    return $result;
+}
+
+/** An outsider pays a lost book's listed price in cash instead of replacing it. Returns errors by field. */
+function pay_lost_book(array $staff, int $penaltyId, string $shownPrice): array
+{
+    $messages = [];
+    $errors = change_penalty($staff, $penaltyId, function (array $penalty) use ($staff, $shownPrice, &$messages): array {
+        $member = load_member('u.user_id', $penalty['user_id']);
+        $price = row_of('SELECT c.listed_price, c.call_no FROM dbo.libsys_loans AS l JOIN dbo.libsys_book_copies AS c ON c.copy_id = l.copy_id WHERE l.loan_id = ?', [$penalty['loan_id']]);
+
+        if ($penalty['type'] !== 'REPLACEMENT' || $member === null || $member['member_type'] !== 'OUTSIDER' || setting('allow_lost_book_payment') !== '1') {
+            return ['' => 'This book cannot be paid for. It has to be replaced.'];
+        }
+        if ($price === null || (float) $price['listed_price'] <= 0) {
+            return ['' => 'This copy has no listed price. Set it on the copy page first.'];
+        }
+        if ((float) $price['listed_price'] !== (float) $shownPrice) {
+            return ['' => 'The price just changed. Open this page again.'];
+        }
+
+        $paymentId = row_of(
+            "INSERT INTO dbo.libsys_transactions (user_id, loan_id, type, amount, method, status, paid_at, recorded_by)
+             OUTPUT INSERTED.transaction_id VALUES (?, ?, 'LOST_BOOK', ?, 'CASH', 'PAID', GETDATE(), ?)",
+            [$penalty['user_id'], $penalty['loan_id'], $price['listed_price'], $staff['user_id']]
+        )['transaction_id'];
+        audit_log($staff['user_id'], 'PAYMENT', 'transactions', $paymentId, null, ['type' => 'LOST_BOOK', 'amount' => $price['listed_price'], 'method' => 'CASH']);
+        close_replacement($penalty['loan_id'], 'RESOLVED', $staff['user_id'], 'Paid the listed price');
+        $messages[] = add_notification($penalty['user_id'], 'PAYMENT_RECEIPT', 'Payment receipt', "Lost book {$price['call_no']}: " . format_money($price['listed_price']) . ' in cash');
+
+        return [];
+    });
+
+    email_notifications($messages);
+
+    return $errors;
+}
+
+// ---------------------------------------------------------------------------
+// Transactions
+// ---------------------------------------------------------------------------
+
+function list_payments(string $search, string $status, string $method, int $page): array
+{
+    $where = '1 = 1';
+    $params = [];
+
+    if ($search !== '') {
+        $where .= " AND u.first_name + ' ' + u.last_name LIKE ? ESCAPE '\\'";
+        $params[] = like_text($search);
+    }
+    if (in_array($status, PAYMENT_STATUSES, true)) {
+        $where .= ' AND t.status = ?';
+        $params[] = $status;
+    }
+    if (in_array($method, PAYMENT_METHODS, true)) {
+        $where .= ' AND t.method = ?';
+        $params[] = $method;
+    }
+
+    return page_of(
+        't.public_id, t.type, t.amount, t.method, t.status, t.created_at, t.void_reason, t.user_id, t.recorded_by, u.first_name, u.last_name, r.first_name AS recorder',
+        "dbo.libsys_transactions AS t
+         JOIN dbo.libsys_users AS u ON u.user_id = t.user_id
+         LEFT JOIN dbo.libsys_users AS r ON r.user_id = t.recorded_by
+         WHERE $where",
+        't.created_at DESC, t.transaction_id DESC',
+        $params,
+        $page
+    );
+}
+
+/** Why this staff member can't void this payment, or null. Needs status, method, recorded_by and user_id. */
+function void_problem(array $staff, array $payment): ?string
+{
+    return match (true) {
+        $payment['method'] !== 'CASH' || $payment['status'] !== 'PAID' => 'Only paid cash entries can be voided.',
+        $payment['recorded_by'] === $staff['user_id'] => 'You recorded this one. Another staff member must void it.',
+        is_own_account($staff, $payment['user_id']) => 'This is your own payment. Another staff member must void it.',
+        default => null,
+    };
+}
+
+/** Voids a wrong cash entry and undoes what it paid for. Returns errors by field. */
+function void_payment(array $staff, string $publicId, array $input): array
+{
+    $reason = clean_text($input['reason'] ?? '');
+    if ($reason === '' || mb_strlen($reason) > 300) {
+        return ['reason' => 'Enter a reason of at most 300 characters.'];
+    }
+    if (!preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $publicId)) {
+        return ['' => 'This payment does not exist.'];
+    }
+
+    $messages = [];
+    $errors = in_transaction(function () use ($staff, $publicId, $reason, &$messages): array {
+        // Lock the member before the payment, like everywhere else.
+        $userId = row_of('SELECT user_id FROM dbo.libsys_transactions WHERE public_id = ?', [$publicId])['user_id'] ?? null;
+        if ($userId === null) {
+            return ['' => 'This payment does not exist.'];
+        }
+        db()->prepare('SELECT user_id FROM dbo.libsys_users WITH (UPDLOCK, HOLDLOCK) WHERE user_id = ?')->execute([$userId]);
+
+        $payment = row_of(
+            'SELECT transaction_id, user_id, membership_id, loan_id, method, status, recorded_by FROM dbo.libsys_transactions WITH (UPDLOCK, HOLDLOCK) WHERE public_id = ?',
+            [$publicId]
+        );
+        $problem = void_problem($staff, $payment);
+        if ($problem !== null) {
+            return ['' => $problem];
+        }
+
+        db()->prepare("UPDATE dbo.libsys_transactions SET status = 'VOIDED', void_reason = ?, voided_by = ?, voided_at = GETDATE() WHERE transaction_id = ?")
+            ->execute([$reason, $staff['user_id'], $payment['transaction_id']]);
+
+        if ($payment['membership_id'] !== null) {
+            db()->prepare("UPDATE dbo.libsys_memberships SET status = 'CANCELLED' WHERE membership_id = ?")->execute([$payment['membership_id']]);
+            if (!has_active_membership($userId)) {
+                $messages = cancel_waiting($userId, $staff['user_id'], 'Your membership payment was voided.');
+            }
+        }
+        if ($payment['loan_id'] !== null) {
+            // The lost book isn't paid for after all.
+            db()->prepare(
+                "UPDATE dbo.libsys_penalties SET status = 'ACTIVE', resolved_by = NULL, resolved_at = NULL, resolution_note = NULL
+                 WHERE loan_id = ? AND type = 'REPLACEMENT' AND status = 'RESOLVED'"
+            )->execute([$payment['loan_id']]);
+            $messages = cancel_if_blocked($userId);
+        }
+
+        audit_log($staff['user_id'], 'VOID', 'transactions', $payment['transaction_id'], ['status' => 'PAID'], ['status' => 'VOIDED', 'reason' => $reason]);
+
+        return [];
+    });
+
+    email_notifications($messages);
+
+    return $errors;
+}

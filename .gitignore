@@ -1,0 +1,17 @@
+# Credentials
+connection/config.php
+.env
+
+# Emails saved to files (they contain links that work)
+storage/mail/
+
+# Logs of the nightly job
+storage/*.log
+
+# Dependencies
+vendor/
+node_modules/
+
+# Local editor and AI settings
+.vscode/
+.claude/settings.local.json
