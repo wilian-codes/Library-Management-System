@@ -633,6 +633,7 @@ We do **not** use real LRN data, so all data is mock. `php database/seed_mock_da
 - [ ] Update the flow doc and the UI mockup to match this file
 - [ ] Time a walk-in loan and a return, paper logbook vs the mockup, for the presentation
 - [x] Write `README.md` and `DEMO.md` (Dec 1)
+- [x] Redesign (Dec 1): black, white and the logo pink. Guests get a landing page, readers a top bar, staff a side menu. The choices are in `mockups/`
 - [x] Tests moved into `tests/` (Dec 1). Run `php tests/run.php` after every change, when nobody is using the app
 - [ ] Create the public GitHub repo with README + this file
 - [ ] Presentation and feedback from seniors
@@ -691,6 +692,7 @@ real hosting, real company databases.
 - Lock order inside a transaction: admins, users (lower id first), book, categories (lower id first), copies (lower id first). Always the same, to avoid deadlocks.
 - Required component files share variables with the page, so prefix their own variables (e.g. `$nav...`).
 - No inline scripts or styles: the Content-Security-Policy blocks them.
+- Icons are our own (`icon()`). Styles and scripts are linked with `asset()`. Company images are in `assets/brand/` (git-ignored), and pages must work without them (`brand_image()`).
 - Put rule checks in `services/` and reuse them everywhere (DRY).
 - When delivering files, say clearly which files are NEW vs EDITED, the exact folder each goes in, and whether a DB change (migration) is needed.
 - Tests: start with `tests/helpers/support.php` (rules) or `client.php` (pages), use `begin_test()` and roll back. Their data is the mock data, never real people.

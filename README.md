@@ -138,6 +138,7 @@ About 1,200 checks in 4 to 5 minutes. `php tests/run.php rules`, `pages`, `demo`
 
 - PayMongo was tested only against a pretend server, and email only against a local one, unless you test them yourself.
 - Two people acting at the same moment is protected by locks and unique indexes, but that was not tested with real parallel users.
+- The company logo and photos are not in this repository. Without them, the pages show the library name in text.
 - Book titles, authors and years in the mock data were typed from memory and are not verified. There are no covers, ISBNs or descriptions yet.
 - Not built: anonymizing closed accounts, paying lost books online, a page for the yearly inventory, Tailwind styling.
 - The login lock is per account. Nothing limits many sign-ups or many accounts tried from one PC.

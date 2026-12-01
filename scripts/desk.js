@@ -78,10 +78,16 @@ function showMember(shown) {
         return;
     }
 
-    memberPanel.append(make('h2', member.name), make('p', `${member.type}, up to ${member.limit}`, 'muted'));
+    const head = make('div', '', 'member-head');
+    const names = make('div');
+    names.append(make('h2', member.name), make('p', `${member.type}, up to ${member.limit}`, 'muted'));
+    const avatar = make('span', member.name.charAt(0), 'avatar');
+    avatar.setAttribute('aria-hidden', 'true');
+    head.append(avatar, names);
+    memberPanel.append(head);
     member.problems.forEach((problem) => memberPanel.append(make('p', problem, 'alert')));
 
-    const list = make('ul');
+    const list = make('ul', '', 'lines');
     member.books.forEach((book) => list.append(make('li', `${book.text}: ${book.status}`)));
     memberPanel.append(member.books.length ? list : make('p', 'No books out or waiting.'));
 

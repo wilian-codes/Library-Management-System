@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redesign mockup</title>
+<!-- A picture of the new look only. Nothing here is connected to the database. -->
+<style>
+:root {
+    --ink: #241d1e;
+    --muted: #665b58;
+    --line: #e6ddd3;
+    --page: #efe8df;      /* behind everything */
+    --panel: #fffdfb;     /* the big sheet */
+    --block: #e6dacb;     /* the color block behind the search */
+    --rose: #7d2036;      /* main action */
+    --rose-soft: #f6e4e4;
+    --good: #2c6140;
+    --good-soft: #e3efe5;
+    --warn: #8a5200;
+    --warn-soft: #fbecd2;
+    --radius: 1rem;
+    --shadow: 0 .6rem 1.4rem rgb(60 35 25 / .14);
+    --display: "Century Gothic", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    --text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 var(--text); }
+h1, h2, h3, p, ul { margin: 0; }
+h1, h2 { font-family: var(--display); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: 1.9rem; }
+h2 { font-size: 1.1rem; }
+ul { padding: 0; list-style: none; }
+a { color: inherit; text-decoration: none; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid #c9788a; outline-offset: 2px; }
+.muted { color: var(--muted); }
+[hidden] { display: none !important; }
+
+/* Mockup switch */
+.switch { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; max-width: 80rem; margin: 0 auto; padding: 1rem 1.5rem 0; }
+.switch span { margin-right: .5rem; color: var(--muted); }
+.switch button { padding: .4rem .9rem; border: 1px solid #b9aa9c; border-radius: 2rem; background: none; cursor: pointer; }
+.switch button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+/* Frame */
+.app { display: grid; grid-template-columns: 13rem minmax(0, 1fr); max-width: 80rem; margin: 1rem auto 2.5rem; border-radius: 1.6rem; overflow: hidden; background: var(--panel); box-shadow: 0 1.5rem 3rem rgb(60 35 25 / .12); }
+.side { display: flex; flex-direction: column; padding: 1.6rem 1.1rem; border-right: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: .6rem; margin: 0 .4rem 1.4rem; font: 700 1rem/1.2 var(--display); }
+.brand i { width: 1.9rem; height: 1.9rem; border-radius: .6rem .6rem .6rem 0; background: var(--rose); }
+.side h3 { margin: 1rem .5rem .3rem; color: var(--muted); font-size: .8rem; font-weight: 400; }
+.side a { display: flex; align-items: center; gap: .6rem; padding: .5rem; border-radius: .7rem; color: #4d4341; }
+.side a:hover { background: #f5efe8; }
+.side a[aria-current] { background: var(--rose-soft); color: var(--rose); font-weight: 600; }
+.side svg { flex: none; width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.side nav { display: flex; flex: 1; flex-direction: column; }
+.side .end { margin-top: auto; padding-top: 1.2rem; }
+.menu { display: none; }
+.compact .side a { padding: .32rem .5rem; font-size: .93rem; }
+
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.who { display: flex; align-items: center; gap: .6rem; white-space: nowrap; }
+.avatar { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--ink); color: #fff; font-size: .8rem; font-weight: 600; }
+.button { padding: .65rem 1.3rem; border: 0; border-radius: .7rem; background: var(--rose); color: #fff; font-weight: 600; cursor: pointer; }
+.button:hover { background: #651729; }
+.button.plain { border: 1px solid #b9aa9c; background: none; color: var(--ink); }
+
+/* Catalog */
+.hero { padding: 2rem 2.2rem 8.5rem; border-radius: 0 0 0 3.5rem; background: var(--block); }
+.hero .sub { margin-top: .3rem; color: #5a4d46; }
+.find { display: flex; gap: .3rem; max-width: 38rem; margin-top: 1.4rem; padding: .4rem; border-radius: 1rem; background: #fff; }
+.find select, .find input { min-width: 0; border: 0; background: none; padding: .5rem .7rem; }
+.find select { border-right: 1px solid var(--line); }
+.find input { flex: 1; }
+.find input::placeholder { color: #756a66; }
+.body { padding: 0 2.2rem 2.2rem; }
+.lift { margin-top: -7.2rem; }
+.rowhead { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 0 0 1rem; }
+.pill { padding: .35rem .9rem; border-radius: .6rem; background: #fff; font-size: .9rem; }
+section + section { margin-top: 2.2rem; }
+
+.shelf { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.4rem; }
+.cover { position: relative; display: flex; flex-direction: column; justify-content: space-between; aspect-ratio: 2 / 2.9; padding: .9rem .9rem .8rem 1.2rem; border-radius: .25rem .6rem .6rem .25rem; overflow: hidden; color: #fff; background: var(--c); box-shadow: var(--shadow); transition: transform .18s; }
+.cover::before { content: ""; position: absolute; inset: 38% 0 0 0; background: var(--art); opacity: .34; }
+.cover::after { content: ""; position: absolute; inset: 0 auto 0 0; width: .45rem; background: rgb(0 0 0 / .2); }
+.cover b { position: relative; font: 700 1.02rem/1.2 var(--display); overflow-wrap: break-word; }
+.cover small { position: relative; padding: .2rem .4rem; margin-left: -.4rem; width: fit-content; max-width: 100%; border-radius: .3rem; background: var(--c); font-size: .8rem; line-height: 1.3; }
+.book:hover .cover { transform: translateY(-.3rem); }
+.book p { margin-top: .7rem; font-weight: 600; line-height: 1.3; }
+.book span { font-size: .88rem; }
+.free { color: var(--good); }
+.out { color: var(--muted); }
+.BAKE { --c: #8a4b1f; --art: repeating-linear-gradient(115deg, #fff 0 .22rem, transparent .22rem 1.1rem); }
+.PSTR { --c: #93405b; --art: repeating-radial-gradient(circle at 78% 88%, #fff 0 .2rem, transparent .2rem .95rem); }
+.COOK { --c: #3d5a3a; --art: radial-gradient(#fff 22%, transparent 24%) 0 0 / 1.2rem 1.2rem; }
+.BUSN { --c: #2c4663; --art: repeating-linear-gradient(90deg, #fff 0 .7rem, transparent .7rem 1.3rem); }
+.SAFE { --c: #55508a; --art: conic-gradient(#fff 25%, transparent 0 50%, #fff 0 75%, transparent 0) 0 0 / 1.9rem 1.9rem; }
+
+.cats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; }
+.cat { display: flex; align-items: center; gap: .8rem; padding: .8rem; border-radius: var(--radius); background: #f6f0e9; }
+.cat:hover { background: var(--rose-soft); }
+.cat b { display: block; line-height: 1.2; }
+
+/* The spine label: code on top, number below, as on the real books */
+.spine { flex: none; display: inline-grid; place-items: center; width: 3.4rem; padding: .25rem 0; border-radius: .3rem; background: var(--c, var(--ink)); color: #fff; font: 700 .78rem/1.15 var(--text); text-align: center; }
+.spine b { font-size: 1.05rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.cat .spine { width: 2.9rem; padding: .7rem 0; font-size: .75rem; }
+
+.mine { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.2rem; border-radius: var(--radius); background: var(--warn-soft); }
+.mine strong { display: block; }
+
+/* Desk */
+.desk { padding: 1.6rem 1.8rem 2rem; }
+.desk h1 { font-size: 1.5rem; }
+.tabs { display: flex; gap: .3rem; width: fit-content; max-width: 100%; overflow-x: auto; margin: 1.1rem 0; padding: .3rem; border-radius: .9rem; background: #f3ece4; }
+.tabs a { padding: .45rem 1.1rem; border-radius: .65rem; white-space: nowrap; }
+.tabs a[aria-current] { background: #fff; color: var(--rose); font-weight: 600; box-shadow: 0 1px 4px rgb(60 35 25 / .15); }
+.scan { padding: 1.1rem 1.2rem; border-radius: var(--radius); background: var(--block); }
+.scan label { font-weight: 600; }
+.scan div { display: flex; gap: .6rem; margin: .4rem 0 .35rem; }
+.scan input { flex: 1; min-width: 0; padding: .75rem .9rem; border: 2px solid var(--rose); border-radius: .7rem; background: #fff; font-size: 1.1rem; }
+.scan p { font-size: .9rem; color: #5a4d46; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) 17.5rem; gap: 1.2rem; align-items: start; margin-top: 1.2rem; }
+.card { padding: 1.1rem 1.2rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+.card h2 { margin-bottom: .6rem; }
+.items li { display: flex; align-items: center; gap: .9rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.items li > div { flex: 1; min-width: 0; }
+.items p { font-weight: 600; line-height: 1.3; }
+.tag { padding: .15rem .6rem; border-radius: 1rem; background: var(--good-soft); color: var(--good); font-size: .85rem; white-space: nowrap; }
+.remove { padding: .3rem .5rem; border: 0; background: none; color: var(--rose); text-decoration: underline; cursor: pointer; }
+.bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .8rem; margin-top: .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.bar div:last-child { display: flex; gap: .6rem; }
+.member { display: flex; align-items: center; gap: .8rem; margin-bottom: .9rem; }
+.member .avatar { width: 3rem; height: 3rem; background: var(--rose); font-size: 1rem; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.slots { display: flex; gap: .35rem; margin: 1rem 0 .4rem; }
+.slots i { flex: 1; height: .5rem; border-radius: 1rem; background: #eadfd4; }
+.slots .on { background: var(--rose); }
+.link { margin-top: 1rem; }
+.link a { color: var(--rose); text-decoration: underline; }
+
+@media (max-width: 60rem) {
+    .shelf { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .cats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 48rem) {
+    .switch { padding: .8rem 1rem 0; }
+    .app { grid-template-columns: minmax(0, 1fr); margin: .8rem 0 0; border-radius: 0; box-shadow: none; }
+    .side { padding: .8rem 1rem; border: 0; border-bottom: 1px solid var(--line); }
+    .brand { margin: 0; }
+    .menu { display: block; position: absolute; right: 1rem; padding: .25rem .9rem; border: 1px solid #b9aa9c; border-radius: .6rem; background: none; }
+    .side nav { display: none; padding-top: .6rem; }
+    .side.open nav { display: block; }
+    .compact .side a, .side a { padding: .6rem .5rem; }
+    .hero { padding: 1.4rem 1rem 8.5rem; border-radius: 0 0 0 2rem; }
+    .hero .top { flex-direction: column-reverse; }
+    .find { flex-wrap: wrap; }
+    .find select { flex: 1 1 100%; border-right: 0; border-bottom: 1px solid var(--line); }
+    .body { padding: 0 1rem 1.6rem; }
+    .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem 1rem; }
+    .desk { padding: 1.2rem 1rem 1.6rem; }
+    .tabs { gap: 0; width: 100%; }
+    .tabs a { flex: 1; padding: .55rem .3rem; text-align: center; font-size: .93rem; }
+    .items li { flex-wrap: wrap; }
+    .items li > div { flex: 1 1 10rem; }
+}
+@media (prefers-reduced-motion: reduce) { .cover { transition: none; } }
+</style>
+</head>
+<body>
+<div class="switch"><span>Mockup</span>
+    <button type="button" data-view="catalog" aria-pressed="true">Catalog (member)</button>
+    <button type="button" data-view="desk" aria-pressed="false">Desk (librarian)</button>
+</div>
+
+<svg hidden>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 11h18M7 15h4"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M10 5H5v14h5M14 8l4 4-4 4M18 12H9"/></symbol>
+</svg>
+
+<!-- ============ Catalog ============ -->
+<div class="app" id="catalog">
+    <aside class="side">
+        <button class="menu" type="button" aria-expanded="false">Menu</button>
+        <div class="brand"><i></i>LRN Library</div>
+        <nav aria-label="Main">
+            <a href="#" aria-current="page"><svg><use href="#i-book"/></svg>Catalog</a>
+            <a href="#"><svg><use href="#i-home"/></svg>Dashboard</a>
+            <a href="#"><svg><use href="#i-card"/></svg>My card</a>
+            <div class="end"><a href="#"><svg><use href="#i-out"/></svg>Log out</a></div>
+        </nav>
+    </aside>
+    <main>
+        <div class="hero">
+            <div class="top">
+                <div><h1>Find your next book</h1><p class="sub">Reading inside is free for everyone.</p></div>
+                <div class="who"><span class="avatar">MD</span>Mark Dela Cruz</div>
+            </div>
+            <form class="find" role="search">
+                <select aria-label="Category"><option>All categories</option><option>Baking</option><option>Pastry</option><option>Cooking</option><option>Business</option><option>Food safety</option></select>
+                <input type="search" aria-label="Title, author, ISBN or call number" placeholder="Title, author or call number">
+                <button class="button" type="button">Search</button>
+            </form>
+        </div>
+        <div class="body">
+            <section class="lift">
+                <div class="rowhead"><h2>New in the library</h2><a class="pill" href="#">See all</a></div>
+                <div class="shelf" data-books="new"></div>
+            </section>
+            <section class="mine">
+                <div><strong>You have 2 books out, due Dec 15</strong><span class="muted">COOK 41 and BAKE 12. You can renew once, until Dec 29.</span></div>
+                <button class="button" type="button">Renew</button>
+            </section>
+            <section>
+                <div class="rowhead"><h2>Browse by category</h2></div>
+                <div class="cats">
+                    <a class="cat BAKE" href="#"><span class="spine">BAKE</span><div><b>Baking</b><span class="muted">12 books</span></div></a>
+                    <a class="cat PSTR" href="#"><span class="spine">PSTR</span><div><b>Pastry</b><span class="muted">12 books</span></div></a>
+                    <a class="cat COOK" href="#"><span class="spine">COOK</span><div><b>Cooking</b><span class="muted">12 books</span></div></a>
+                    <a class="cat BUSN" href="#"><span class="spine">BUSN</span><div><b>Business</b><span class="muted">12 books</span></div></a>
+                    <a class="cat SAFE" href="#"><span class="spine">SAFE</span><div><b>Food safety</b><span class="muted">12 books</span></div></a>
+                </div>
+            </section>
+            <section>
+                <div class="rowhead"><h2>All books</h2><span class="muted">1 to 10 of 60</span></div>
+                <div class="shelf" data-books="all"></div>
+            </section>
+        </div>
+    </main>
+</div>
+
+<!-- ============ Desk ============ -->
+<div class="app compact" id="desk" hidden>
+    <aside class="side">
+        <button class="menu" type="button" aria-expanded="false">Menu</button>
+        <div class="brand"><i></i>LRN Library</div>
+        <nav aria-label="Main">
+            <a href="#"><svg><use href="#i-home"/></svg>Dashboard</a>
+            <a href="#"><svg><use href="#i-card"/></svg>My card</a>
+            <h3>Daily work</h3>
+            <a href="#" aria-current="page">Desk</a><a href="#">Pull run</a><a href="#">Reshelve</a><a href="#">Shelf checks</a>
+            <h3>Members and money</h3>
+            <a href="#">Penalties</a><a href="#">Transactions</a><a href="#">Reports</a>
+            <h3>Collection</h3>
+            <a href="#">Books</a><a href="#">Labels</a><a href="#">Categories</a><a href="#">Authors</a><a href="#">Shelves</a><a href="#">Locations</a>
+            <div class="end"><a href="#"><svg><use href="#i-out"/></svg>Log out</a></div>
+        </nav>
+    </aside>
+    <main class="desk">
+        <div class="top"><h1>Desk</h1><div class="who"><span class="avatar">LS</span>Lia Santos</div></div>
+        <nav class="tabs" aria-label="Desk"><a href="#" aria-current="page">Checkout</a><a href="#">Return</a><a href="#">Hold shelf</a><a href="#">Sweep</a></nav>
+        <form class="scan">
+            <label for="scan">Scan a book</label>
+            <div><input id="scan" autocomplete="off"><button class="button" type="button">Enter</button></div>
+            <p>Or type a call number, like COOK 41.</p>
+        </form>
+        <div class="two">
+            <section class="card">
+                <h2>Books to check out</h2>
+                <ul class="items">
+                    <li><span class="spine COOK">COOK<b>41</b></span><div><p>Salt, Fat, Acid, Heat</p><span class="muted">LIB000041</span></div><span class="tag">Ready</span><button class="remove" type="button">Remove</button></li>
+                    <li><span class="spine BAKE">BAKE<b>12</b></span><div><p>Tartine Bread</p><span class="muted">LIB000012</span></div><span class="tag">Picked up from hold</span><button class="remove" type="button">Remove</button></li>
+                </ul>
+                <div class="bar"><div>2 books, due <strong>Dec 15, 2026</strong></div><div><button class="button plain" type="button">Start over</button><button class="button" type="button">Finish</button></div></div>
+            </section>
+            <aside class="card">
+                <div class="member"><span class="avatar">MD</span><div><h2 style="margin:0">Mark Dela Cruz</h2><span class="muted">Employee</span></div></div>
+                <dl class="facts">
+                    <dt>Company ID</dt><dd>Checked</dd>
+                    <dt>Overdue</dt><dd>None</dd>
+                    <dt>Suspension</dt><dd>None</dd>
+                    <dt>On hold</dt><dd>1 book</dd>
+                </dl>
+                <div class="slots" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i></div>
+                <p class="muted">2 of 3 books used with this checkout</p>
+                <p class="link"><a href="#">No QR code? Search by name</a></p>
+            </aside>
+        </div>
+    </main>
+</div>
+
+<script>
+// [category, title, author, availability]
+const books = [
+    ['COOK', 'Salt, Fat, Acid, Heat', 'Samin Nosrat', '2 available'],
+    ['PSTR', 'Sweet', 'Yotam Ottolenghi', '1 available'],
+    ['BAKE', 'The Rye Baker', 'Stanley Ginsberg', '1 available'],
+    ['BUSN', 'Good to Great', 'Jim Collins', '2 available'],
+    ['SAFE', 'HACCP: A Practical Approach', 'Sara Mortimore', ''],
+    ['BAKE', 'Tartine Bread', 'Chad Robertson', '1 available'],
+    ['PSTR', 'Macarons', 'Pierre Hermé', ''],
+    ['COOK', 'The Food Lab', 'J. Kenji López-Alt', '1 available'],
+    ['SAFE', 'Food Safety Culture', 'Frank Yiannas', '3 available'],
+    ['BUSN', 'The Lean Startup', 'Eric Ries', '1 available'],
+    ['BAKE', 'Flour Water Salt Yeast', 'Ken Forkish', '2 available'],
+    ['COOK', 'On Food and Cooking', 'Harold McGee', '1 available'],
+    ['PSTR', 'Bouchon Bakery', 'Thomas Keller', ''],
+    ['BAKE', 'Dough', 'Richard Bertinet', '1 available'],
+    ['COOK', 'Ratio', 'Michael Ruhlman', '2 available'],
+];
+const card = ([code, title, author, free]) => `<a class="book" href="#"><div class="cover ${code}" aria-hidden="true"><b>${title}</b><small>${author}</small></div><p>${title}</p><span class="${free ? 'free' : 'out'}">${free || 'None available right now'}</span></a>`;
+document.querySelector('[data-books=new]').innerHTML = books.slice(0, 5).map(card).join('');
+document.querySelector('[data-books=all]').innerHTML = books.slice(5).map(card).join('');
+
+document.querySelectorAll('[data-view]').forEach(button => button.onclick = () => {
+    document.querySelectorAll('.app').forEach(app => app.hidden = app.id !== button.dataset.view);
+    document.querySelectorAll('[data-view]').forEach(other => other.setAttribute('aria-pressed', other === button));
+});
+document.querySelectorAll('.menu').forEach(menu => {
+    menu.onclick = () => menu.setAttribute('aria-expanded', menu.parentElement.classList.toggle('open'));
+});
+document.querySelectorAll('a[href="#"]').forEach(link => link.addEventListener('click', event => event.preventDefault()));
+document.querySelectorAll('form').forEach(form => form.onsubmit = () => false);
+</script>
+</body>
+</html>

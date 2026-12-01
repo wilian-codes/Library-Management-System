@@ -3,6 +3,7 @@ require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/dashboard.php';
 require __DIR__ . '/../services/borrowing.php';
 require __DIR__ . '/../components/field.php';
+require __DIR__ . '/../components/charts.php';
 
 $user = require_login();
 $role = $user['role'];
@@ -19,6 +20,27 @@ $messages = my_messages($user['user_id']);
 $me = load_member('u.user_id', $user['user_id']);
 $hasBooksOut = in_array('BORROWED', array_column($books, 'status'), true);
 $renewProblem = renew_problem($me);
+$clock = $hasBooksOut ? due_clock(open_session($user['user_id'])) : null;
+$isWorking = $role !== 'MEMBER';
+
+// Number => [icon, page]. Only pages that the same role may open.
+$numberLinks = [
+    'Pickups waiting' => ['cart', 'pages/desk.php?mode=hold'],
+    'Hold shelf to clear' => ['shelf', 'pages/desk.php?mode=hold'],
+    'Cash today' => ['money', 'pages/transactions.php'],
+    'Payments pending' => ['clock', 'pages/transactions.php'],
+    'Penalties to review' => ['alert', 'pages/penalties.php'],
+    'Missing books' => ['find', 'pages/reports.php'],
+    'Repair shelf' => ['tool', 'pages/books.php'],
+    'Books to pull' => ['cart', 'pages/pull.php'],
+    'Just returned shelf' => ['back', 'pages/reshelve.php'],
+    'Shelves to check today' => ['check', 'pages/shelf_checks.php'],
+    'Flagged by runs' => ['alert', 'pages/shelf_checks.php'],
+    'Books' => ['book', 'pages/books.php'],
+    'Copies' => ['tag', 'pages/books.php'],
+    'Active accounts' => ['users', 'pages/users.php'],
+    'Books on loan' => ['cart', 'pages/reports.php'],
+];
 
 $title = 'Dashboard';
 $scripts = ['forms.js'];
@@ -27,23 +49,30 @@ require __DIR__ . '/../components/header.php';
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
     <main>
-        <h1>Hello, <?= e($user['first_name']) ?></h1>
-        <p class="muted"><?= e(label_of($role === 'MEMBER' ? $user['member_type'] : $role)) ?></p>
+        <section class="<?= $isWorking ? 'card hello' : 'heading' ?>">
+            <div>
+                <h1>Hello, <?= e($user['first_name']) ?></h1>
+                <p class="muted"><?= e(label_of($isWorking ? $role : $user['member_type'])) ?></p>
+            </div>
+            <a class="button<?= $isWorking ? ' pink' : '' ?>" href="<?= e(url($isWorking ? 'pages/desk.php' : 'pages/my_card.php')) ?>"><?= $isWorking ? 'Open the desk' : 'Show my card' ?></a>
+        </section>
 
         <?php done_message(); ?>
 
         <?php if ($numbers): ?>
             <section class="numbers" aria-label="Today">
                 <?php foreach ($numbers as [$name, $number, $warn]): ?>
-                    <div class="card<?= $warn ? ' warn' : '' ?>">
-                        <strong><?= e($number) ?></strong>
-                        <span><?= e($name) ?></span>
-                    </div>
+                    <?php [$numberIcon, $numberPage] = $numberLinks[$name]; ?>
+                    <a class="card<?= $warn ? ' warn' : '' ?>" href="<?= e(url($numberPage)) ?>">
+                        <span class="disc"><?= icon($numberIcon) ?></span>
+                        <span><strong><?= e($number) ?></strong><?= e($name) ?></span>
+                    </a>
                 <?php endforeach; ?>
             </section>
         <?php endif; ?>
 
         <?php if ($role === 'ADMIN'): ?>
+            <div class="two">
             <section class="card">
                 <h2>Most used books</h2>
                 <table>
@@ -57,15 +86,20 @@ require __DIR__ . '/../components/header.php';
             </section>
             <section class="card">
                 <h2>Loans per month</h2>
-                <table>
-                    <thead><tr><th>Month</th><th class="number">Loans</th></tr></thead>
-                    <tbody>
-                    <?php foreach (loans_per_month() as $row): ?>
-                        <tr><td><?= e(date('F Y', strtotime($row['month'] . '-01'))) ?></td><td class="number"><?= e($row['loans']) ?></td></tr>
-                    <?php endforeach; ?>
-                    </tbody>
-                </table>
+                <?php loans_chart($months = loans_per_month()); ?>
+                <details>
+                    <summary>Show as a table</summary>
+                    <table>
+                        <thead><tr><th>Month</th><th class="number">Loans</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($months as $row): ?>
+                            <tr><td><?= e(date('F Y', strtotime($row['month'] . '-01'))) ?></td><td class="number"><?= e($row['loans']) ?></td></tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </details>
             </section>
+            </div>
             <section class="card">
                 <h2>Recent activity</h2>
                 <table>
@@ -89,6 +123,12 @@ require __DIR__ . '/../components/header.php';
             <?php if (!$books): ?>
                 <p>You have no books out or waiting.</p>
             <?php else: ?>
+                <?php if ($clock !== null): ?>
+                    <div class="ring-row">
+                        <?php due_ring($clock); ?>
+                        <p><strong><?= e($clock['text']) ?></strong><br>The same due date for every book that is out.</p>
+                    </div>
+                <?php endif; ?>
                 <table>
                     <thead><tr><th>Title</th><th>Call number</th><th>Status</th></tr></thead>
                     <tbody>

@@ -79,6 +79,30 @@ function recent_activity(): array
     );
 }
 
+/** How far a borrowing is: days used, days in total, and the words. Null when no book is out yet. */
+function due_clock(?array $session): ?array
+{
+    if (($session['due_at'] ?? null) === null || $session['first_borrowed_at'] === null) {
+        return null;
+    }
+
+    $day = fn(string $date): DateTimeImmutable => new DateTimeImmutable(date('Y-m-d', strtotime($date)));
+    $total = max(1, (int) $day($session['first_borrowed_at'])->diff($day($session['due_at']))->format('%r%a'));
+    $left = (int) $day('today')->diff($day($session['due_at']))->format('%r%a');
+
+    return [
+        'total' => $total,
+        'left' => max(0, $left),
+        'used' => min($total, max(0, $total - $left)),
+        'text' => match (true) {
+            $left < 0 => abs($left) === 1 ? '1 day late' : abs($left) . ' days late',
+            $left === 0 => 'Due today',
+            $left === 1 => '1 day left',
+            default => "$left days left",
+        },
+    ];
+}
+
 /** The books of the member's open borrowing: out, on hold or requested. */
 function my_books(int $userId): array
 {

@@ -3,6 +3,7 @@
 require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/catalog.php';
 require __DIR__ . '/../services/requests.php';
+require __DIR__ . '/../components/book_card.php';
 
 $book = find_book(record_id($_GET['id'] ?? null));
 $copies = $book === null ? [] : public_copies($book['book_id']);
@@ -30,10 +31,14 @@ $title = $book['title'];
 $scripts = ['forms.js'];
 require __DIR__ . '/../components/header.php';
 ?>
+<?php if ($viewer !== null): ?>
+<div class="layout">
+    <?php require __DIR__ . '/../components/sidebar.php'; ?>
+<?php endif; ?>
 <main class="page">
     <p><a href="<?= e(url('index.php')) ?>">Back to the catalog</a></p>
     <div class="book">
-        <span class="cover large" aria-hidden="true"><?= e($book['code']) ?></span>
+        <?php book_cover($book); ?>
         <div>
             <h1><?= e($book['title']) ?></h1>
             <?php if ($book['subtitle'] !== null): ?>
@@ -86,4 +91,7 @@ require __DIR__ . '/../components/header.php';
         <?php endif; ?>
     </section>
 </main>
+<?php if ($viewer !== null): ?>
+</div>
+<?php endif; ?>
 <?php require __DIR__ . '/../components/footer.php'; ?>

@@ -30,6 +30,12 @@ function url(string $path): string
     return base_path() . '/' . ltrim($path, '/');
 }
 
+/** The address of a style or script. It changes when the file does, so browsers never keep an old copy. */
+function asset(string $path): string
+{
+    return url($path) . '?v=' . filemtime(__DIR__ . "/../$path");
+}
+
 function redirect(string $path): never
 {
     header('Location: ' . url($path), true, 303);

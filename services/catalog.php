@@ -7,13 +7,19 @@ require_once __DIR__ . '/books.php';
 function public_categories(): array
 {
     return rows_of(
-        'SELECT g.category_id, g.name, COUNT(*) AS books
+        'SELECT g.category_id, g.code, g.name, COUNT(*) AS books
          FROM dbo.libsys_categories AS g
          JOIN dbo.libsys_books AS b ON b.category_id = g.category_id AND b.deleted_at IS NULL
          WHERE g.deleted_at IS NULL AND EXISTS (SELECT 1 FROM dbo.libsys_book_copies AS c WHERE c.book_id = b.book_id AND c.deleted_at IS NULL)
-         GROUP BY g.category_id, g.name
+         GROUP BY g.category_id, g.code, g.name
          ORDER BY g.name'
     );
+}
+
+/** The books added last. Those added on the same day are mixed, not sorted by category. */
+function newest_books(): array
+{
+    return array_slice(list_books('', 0, 1, isPublic: true, isNewestFirst: true)['rows'], 0, 10);
 }
 
 /** Each copy as ['call_no', 'where', 'available']. Empty if the book has no copies to show. */

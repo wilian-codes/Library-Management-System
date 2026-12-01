@@ -12,7 +12,7 @@ const BOOK_GONE = ['' => 'This book no longer exists.'];
 // ---------------------------------------------------------------------------
 
 /** With $isPublic: no barcode search, and only books that have a copy. */
-function list_books(string $search, int $categoryId, int $page, bool $isPublic = false): array
+function list_books(string $search, int $categoryId, int $page, bool $isPublic = false, bool $isNewestFirst = false): array
 {
     $where = 'b.deleted_at IS NULL';
     $params = [];
@@ -35,12 +35,12 @@ function list_books(string $search, int $categoryId, int $page, bool $isPublic =
     }
 
     return page_of(
-        "b.book_id, b.title, b.isbn, b.resource_type, g.code,
+        "b.book_id, b.category_id, b.title, b.isbn, b.resource_type, g.code,
          (SELECT STRING_AGG(a.name, ', ') WITHIN GROUP (ORDER BY a.name) FROM dbo.libsys_book_authors AS x JOIN dbo.libsys_authors AS a ON a.author_id = x.author_id WHERE x.book_id = b.book_id) AS authors,
          (SELECT COUNT(*) FROM dbo.libsys_book_copies AS c WHERE c.book_id = b.book_id AND c.deleted_at IS NULL) AS copies,
          (SELECT COUNT(*) FROM dbo.libsys_book_copies AS c WHERE c.book_id = b.book_id AND c.deleted_at IS NULL AND c.status = 'AVAILABLE') AS available",
         "dbo.libsys_books AS b JOIN dbo.libsys_categories AS g ON g.category_id = b.category_id WHERE $where",
-        'b.title, b.book_id',
+        $isNewestFirst ? 'CAST(b.created_at AS DATE) DESC, CHECKSUM(b.title), b.book_id' : 'b.title, b.book_id',
         $params,
         $page
     );

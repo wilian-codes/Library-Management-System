@@ -1,100 +1,88 @@
 <?php
-// Public page: search, categories, rules, hours and plans. No account needed.
+// Public page. Guests land on the landing page; searching, and everyone logged in, uses the catalog.
 require __DIR__ . '/services/bootstrap.php';
 require __DIR__ . '/services/catalog.php';
+require __DIR__ . '/services/dashboard.php';
+require __DIR__ . '/services/borrowing.php';
 require __DIR__ . '/components/field.php';
 require __DIR__ . '/components/pagination.php';
+require __DIR__ . '/components/book_card.php';
+require __DIR__ . '/components/catalog_filters.php';
+require __DIR__ . '/components/library_info.php';
 
 $search = query_text('search');
 $categoryId = record_id($_GET['category'] ?? null);
 $list = list_books($search, $categoryId, query_page(), isPublic: true);
+$isFirstLook = $search === '' && $categoryId === 0 && query_page() === 1;
+$isLanding = $isFirstLook && current_user() === null;
+$newest = $isLanding ? newest_books() : [];
 $categories = public_categories();
 $plans = public_plans();
 $limits = public_limits();
 
+// A logged-in reader sees the books they have out.
+$me = current_user() === null ? null : load_member('u.user_id', current_user()['user_id']);
+$myBooks = $me === null ? [] : array_values(array_filter(my_books($me['user_id']), fn($row) => $row['status'] === 'BORROWED'));
+$renewProblem = $myBooks ? renew_problem($me) : null;
+
 $title = 'Catalog';
+$scripts = $isLanding ? ['landing.js'] : ['forms.js'];
 require __DIR__ . '/components/header.php';
+
+if ($isLanding) {
+    require __DIR__ . '/components/landing.php';
+    require __DIR__ . '/components/footer.php';
+    exit;
+}
 ?>
+<?php if ($viewer !== null): ?>
+<div class="layout">
+    <?php require __DIR__ . '/components/sidebar.php'; ?>
+<?php endif; ?>
 <main class="page">
-    <section class="hero">
-        <h1><?= e(setting('library_name')) ?></h1>
-        <p>Reading inside is free for everyone. <?= e(setting('opening_hours')) ?>.</p>
-        <form class="search" method="get" role="search">
-            <label for="search">Title, author, ISBN or call number</label>
-            <div>
-                <input id="search" name="search" type="search" value="<?= e($search) ?>" maxlength="100">
-                <button type="submit">Search</button>
-            </div>
-            <?php if ($categoryId > 0): ?>
-                <input type="hidden" name="category" value="<?= e($categoryId) ?>">
-            <?php endif; ?>
-        </form>
+    <div class="row">
+        <h1>Catalog</h1>
         <?php if ($viewer === null): ?>
-            <p><a class="button" href="<?= e(url('auth/signup.php')) ?>">Sign up</a> <a href="<?= e(url('auth/login.php')) ?>">Log in to borrow</a></p>
+            <a href="<?= e(url('auth/login.php')) ?>">Log in to borrow</a>
+        <?php else: ?>
+            <span class="chip">Reading inside is free</span>
         <?php endif; ?>
-    </section>
+    </div>
 
-    <nav class="chips" aria-label="Categories">
-        <a href="<?= e(url('index.php')) ?>"<?= $categoryId === 0 ? ' aria-current="true"' : '' ?>>All</a>
-        <?php foreach ($categories as $row): ?>
-            <a href="<?= e(url('index.php?category=' . $row['category_id'])) ?>"<?= $categoryId === $row['category_id'] ? ' aria-current="true"' : '' ?>><?= e($row['name']) ?> (<?= e($row['books']) ?>)</a>
-        <?php endforeach; ?>
-    </nav>
+    <?php if ($myBooks): ?>
+        <?php $clock = due_clock(open_session($me['user_id'])); ?>
+        <section class="card due" aria-label="My borrowing">
+            <div>
+                <p><?= $myBooks[0]['is_overdue'] ? 'Overdue, was due' : 'Your books are due' ?></p>
+                <p class="big"><?= e(date('D, M j', strtotime($myBooks[0]['due_at']))) ?></p>
+                <p><?= e(implode(', ', array_column($myBooks, 'call_no'))) ?><?= $renewProblem === null ? '' : '. ' . e("Can't renew: $renewProblem") ?></p>
+            </div>
+            <?php if ($clock !== null): ?>
+                <div class="grow"><progress value="<?= e($clock['used']) ?>" max="<?= e($clock['total']) ?>" aria-label="Days used"></progress><strong><?= e($clock['text']) ?></strong></div>
+            <?php endif; ?>
+            <?php if ($renewProblem === null): ?>
+                <form method="post" data-api="<?= e(url('api/renew.php')) ?>">
+                    <?= csrf_field() ?>
+                    <button type="submit">Renew for <?= e($me['renewal_days']) ?> days</button>
+                </form>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
 
-    <section class="card">
+    <section class="card" id="books">
+        <?php catalog_filters($categories, $categoryId, $search); ?>
         <h2><?= $search === '' ? 'Books' : 'Results for "' . e($search) . '"' ?></h2>
         <?php if (!$list['rows']): ?>
             <p>No books found. Try a shorter word, or <a href="<?= e(url('index.php')) ?>">see all books</a>.</p>
         <?php else: ?>
-            <ul class="books">
-                <?php foreach ($list['rows'] as $row): ?>
-                    <li>
-                        <span class="cover" aria-hidden="true"><?= e($row['code']) ?></span>
-                        <div>
-                            <a href="<?= e(url("pages/catalog_book.php?id={$row['book_id']}")) ?>"><?= e($row['title']) ?></a>
-                            <p class="muted"><?= e($row['authors'] ?? label_of($row['resource_type'])) ?></p>
-                            <p><?= $row['available'] > 0 ? e("{$row['available']} available") : 'None available right now' ?></p>
-                        </div>
-                    </li>
-                <?php endforeach; ?>
-            </ul>
+            <?php book_grid($list['rows']); ?>
             <?php pagination($list, ['search' => $search, 'category' => $categoryId === 0 ? '' : $categoryId]); ?>
         <?php endif; ?>
     </section>
 
-    <div class="columns">
-        <section class="card">
-            <h2>Rules</h2>
-            <p><?= nl2br(e(setting('library_rules'))) ?></p>
-            <table>
-                <thead><tr><th>To borrow</th><th>Books</th><th>Days</th><th>Renewals</th></tr></thead>
-                <tbody>
-                <?php foreach (['EMPLOYEE' => 'LRN employee (free)', 'OUTSIDER' => 'Others (membership)'] as $type => $name): ?>
-                    <tr>
-                        <td><?= e($name) ?></td>
-                        <td><?= e($limits[$type]['max_books']) ?></td>
-                        <td><?= e($limits[$type]['loan_days']) ?></td>
-                        <td><?= e($limits[$type]['max_renewals']) ?><?= $limits[$type]['max_renewals'] > 0 ? e(", {$limits[$type]['renewal_days']} days") : '' ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-        </section>
-        <section class="card">
-            <h2>Membership</h2>
-            <p>For borrowers who are not LRN employees.</p>
-            <dl>
-                <?php foreach ($plans as $row): ?>
-                    <dt><?= e($row['name']) ?></dt><dd><?= e(format_money($row['price'])) ?></dd>
-                <?php endforeach; ?>
-            </dl>
-            <h2>Contact</h2>
-            <dl>
-                <dt>Hours</dt><dd><?= e(setting('opening_hours')) ?></dd>
-                <dt>Email</dt><dd><?= e(setting('contact_email')) ?></dd>
-                <dt>Phone</dt><dd><?= e(setting('contact_phone')) ?></dd>
-            </dl>
-        </section>
-    </div>
+    <?php library_info($plans, $limits); ?>
 </main>
+<?php if ($viewer !== null): ?>
+</div>
+<?php endif; ?>
 <?php require __DIR__ . '/components/footer.php'; ?>

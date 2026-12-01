@@ -4,7 +4,7 @@ date_default_timezone_set('Asia/Manila');
 $one = fn($s) => db()->query($s)->fetchColumn();
 $g = function ($p, $h = []) { $j = ''; return http($p, null, $j, $h); };
 $fine = fn($r) => $r['code'] === 200 && !preg_match('/Warning:|Notice:|Fatal|Deprecated:/', $r['body']);
-$r = $g('index.php'); check('home, no login', $fine($r) && str_contains($r['body'], '60 found') && str_contains($r['body'], 'Log in to borrow') && str_contains($r['body'], '₱100.00') && str_contains($r['body'], 'Baking (12)'), substr(strip_tags($r['body']), 0, 300));
+$r = $g('index.php'); check('home, no login', $fine($r) && str_contains($r['body'], '60 found') && str_contains($r['body'], 'Log in to borrow') && str_contains($r['body'], '₱100.00') && str_contains($r['body'], 'Baking <small>12</small>'), substr(strip_tags($r['body']), 0, 300));
 $r2 = $g(''); check('folder address works too', $fine($r2) && str_contains($r2['body'], '60 found'));
 foreach (['search=peter+reinhart' => '2 found', 'search=Zo%C3%AB' => '1 found', 'search=COOK+1' => '1 found', 'search=cook%201' => '1 found', 'search=%25' => 'No books found', 'search=%27+OR+1%3D1--' => 'No books found', 'search[]=x&category[]=1&page[]=2' => '60 found', 'category=999999' => 'No books found', 'category=abc&page=-3' => 'page 1 of 3', 'page=3' => 'page 3 of 3', 'search=LIB000001' => 'No books found'] as $q => $t) { $r = $g("index.php?$q"); check("index?$q", $fine($r) && str_contains($r['body'], $t), substr(strip_tags($r['body']), 0, 200)); }
 $r = $g('index.php?search=%22%3E%3Cscript%3Ex'); check('search is escaped', !str_contains($r['body'], '<script>x'));
