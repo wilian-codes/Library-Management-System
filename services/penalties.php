@@ -178,7 +178,8 @@ function email_hr(int $loanId, string $what): void
     send_mail(
         setting('hr_email'),
         $what === 'referral' ? 'Library referral' : 'Library referral closed',
-        "{$row['first_name']} {$row['last_name']} ({$row['employee_no']}) $text:\r\n{$row['title']} ({$row['call_no']})"
+        "{$row['first_name']} {$row['last_name']} ({$row['employee_no']}) $text:\r\n{$row['title']} ({$row['call_no']})",
+        'For HR'
     );
 }
 

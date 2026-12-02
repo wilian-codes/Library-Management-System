@@ -30,9 +30,6 @@ return [
     // PayMongo, TEST MODE ONLY. Anything that doesn't start with sk_test_ is ignored.
     'paymongo_secret_key' => '',
 
-    // Signs the QR library cards. At least 32 random characters. Changing it only makes open cards refresh.
-    'qr_key' => '',
-
     // Optional Google Books API key. Without one, the ISBN lookup shares a small public quota that is often used up.
     'google_books_key' => '',
 

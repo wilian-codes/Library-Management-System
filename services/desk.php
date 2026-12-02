@@ -22,6 +22,24 @@ function served_member(mixed $shownId): ?array
     return $member !== null && is_string($shownId) && strcasecmp($member['public_id'], $shownId) === 0 ? $member : null;
 }
 
+/**
+ * What the desk compares with the ID before serving someone: only what is on the ID itself.
+ * Employees show their company ID (the number must match), everyone else any valid ID (the name must match).
+ */
+function id_to_check(array $person): array
+{
+    $isEmployee = $person['employee_no'] !== null;
+
+    return [
+        'id' => $person['public_id'],
+        'name' => "{$person['first_name']} {$person['last_name']}",
+        'card' => card_number($person['public_id']),
+        'type' => $isEmployee ? "Employee {$person['employee_no']}" : label_of($person['member_type']),
+        'check' => $isEmployee
+            ? "Company ID: the number must be {$person['employee_no']} and the name must match."
+            : 'Any valid ID with a photo: the name must match.',
+    ];
+}
 /** The member panel. */
 function member_panel(array $staff, array $member): array
 {
@@ -42,7 +60,6 @@ function member_panel(array $staff, array $member): array
             'status' => $loan['status'] === 'BORROWED' ? 'Due ' . format_date($session['due_at']) : label_of($loan['status']),
         ], counted_loans($member['user_id'])),
         'penalties' => penalty_panel($staff, $member, $isLibrarian && !is_own_account($staff, $member['user_id'])),
-        'needs_id_check' => $isLibrarian && $deskProblem === null && $member['member_type'] === 'EMPLOYEE' && $member['identity_verified_at'] === null,
         'can_renew' => $isLibrarian && $deskProblem === null && renew_problem($member) === null,
         'plans' => $isLibrarian && $deskProblem === null && buy_problem($member) === null
             ? array_map(fn(array $plan): array => ['id' => $plan['plan_id'], 'price' => $plan['price'], 'text' => "{$plan['name']}, " . format_money($plan['price'])], active_plans())

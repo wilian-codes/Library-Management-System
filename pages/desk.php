@@ -44,7 +44,7 @@ require __DIR__ . '/../components/header.php';
                             <div>
                                 <label for="member_text">Member's card</label>
                                 <div class="scan-row">
-                                    <input id="member_text" autocomplete="off" autofocus maxlength="200" placeholder="Scan the QR code">
+                                    <input id="member_text" autocomplete="off" autofocus maxlength="200" placeholder="Scan the QR code or type 3F2A-91C0-7B44">
                                     <button type="submit">Find</button>
                                 </div>
                             </div>
@@ -67,14 +67,13 @@ require __DIR__ . '/../components/header.php';
                     <p id="message" role="alert"></p>
                     <?php if ($isCheckout && $isLibrarian): ?>
                         <details id="fallback">
-                            <summary>No QR code? Search by name or employee number</summary>
-                            <p class="hint">Look at an ID first: a company ID for employees (the number must match), any valid ID for others (the name must match). Nothing from it is stored.</p>
+                            <summary>No card? Search by name or employee number</summary>
+                            <p class="hint">Pick the person, then compare their ID: a company ID for employees (the number must match), any valid ID for others (the name must match). Nothing from it is stored.</p>
                             <form id="search" class="scan-row">
                                 <label class="unseen" for="search_text">Name or employee number</label>
                                 <input id="search_text" autocomplete="off" maxlength="100" placeholder="Name or employee number">
                                 <button class="small-button" type="submit">Search</button>
                             </form>
-                            <label class="check"><input id="saw_id" type="checkbox"> I saw their ID</label>
                             <ul id="found" class="found-list"></ul>
                         </details>
                     <?php endif; ?>
@@ -118,7 +117,7 @@ require __DIR__ . '/../components/header.php';
 
             <?php if ($isCheckout): ?>
                 <aside class="card member-card" id="member" aria-live="polite">
-                    <div class="empty"><span class="disc"><?= icon('user') ?></span><p>Scan a member's card. Their name and account show here, so you can check who you are serving.</p></div>
+                    <div class="empty"><span class="disc"><?= icon('user') ?></span><p>Scan or type a member's card number, then check their ID. Their account shows here once it matches.</p></div>
                 </aside>
             <?php endif; ?>
         </div>

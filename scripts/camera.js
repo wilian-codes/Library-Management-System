@@ -16,7 +16,7 @@ function stopCamera() {
 
 /** Puts a read code into the right box and sends it, as if the USB scanner had typed it. */
 function useCode(text) {
-    const isMemberCard = text.toUpperCase().startsWith('LIBM:');
+    const isMemberCard = /^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$/i.test(text);   // a card number, as printed
     const memberForm = document.getElementById('member_form');
     const bookInput = document.getElementById('scan_text');
     const form = isMemberCard && memberForm ? memberForm : document.getElementById('scan');
@@ -55,7 +55,7 @@ async function startCamera() {
         }
         lastText = text;   // the same code in view is read once
         if (useCode(text)) {
-            cameraStatus.textContent = `Read ${text.startsWith('LIBM:') ? 'a member card' : text}. Hold up the next one.`;
+            cameraStatus.textContent = `Read ${text}. Hold up the next one.`;
         }
     }, 350);
 }

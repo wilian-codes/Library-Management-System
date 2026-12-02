@@ -78,7 +78,6 @@ Log in as `admin@example.com`, `librarian@example.com` or `shelf@example.com` wi
 
 | Key | Without it |
 |---|---|
-| `qr_key` | No QR cards. The desk uses the ID search |
 | `smtp` | Emails are saved in `storage/mail` instead of sent |
 | `paymongo_secret_key` | Memberships are paid in cash. Only `sk_test_` keys are accepted |
 | `google_books_key` | The ISBN lookup shares a small public quota that is often used up |

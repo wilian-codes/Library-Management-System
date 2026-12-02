@@ -454,8 +454,7 @@ a:hover > .cover::after, .book-3d:hover .cover::after { transform: translateX(11
 .library-card .mark { background: var(--rose); color: var(--ink); }
 .library-card-qr { margin: 1.2rem 0; padding: 1rem; border-radius: 1.1rem; background: #fff; color: var(--ink); }
 .qr { display: block; width: 100%; max-width: 18rem; margin: 0 auto; }
-.qr-missing { display: grid; place-items: center; align-content: center; gap: .7rem; max-width: 16rem; aspect-ratio: 1; margin: 0 auto; padding: 1.5rem; border: 2px dashed var(--line); border-radius: .9rem; color: var(--muted); text-align: center; }
-.qr-missing .icon { width: 3rem; height: 3rem; }
+.qr svg { display: block; width: 100%; height: auto; }
 .library-card-name strong { display: block; font-size: 1.45rem; letter-spacing: -.02em; }
 .library-card-name span { color: #e0d6dd; }
 .library-card-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin-top: 1.1rem; padding-top: 1rem; border-top: 1px solid rgb(255 255 255 / .16); }

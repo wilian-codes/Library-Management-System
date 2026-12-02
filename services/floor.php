@@ -134,7 +134,7 @@ function do_sweep(array $staff, array $plan, array &$tellHr): array
     foreach ($found as $userId => $items) {
         $messages[] = add_notification(
             $userId, 'FOUND_ON_FLOOR', 'We found your book',
-            "We found this in the library and checked it in. Next time, bring it to the desk.\n" . implode("\n", array_column($items, 'line'))
+            "We found this in the library and checked it in:\n" . implode("\n", array_column($items, 'line')) . "\n\nNext time, please bring it to the desk."
         );
         foreach (array_unique(array_column($items, 'session_id')) as $sessionId) {
             array_push($messages, ...close_if_done($sessionId, $userId));

@@ -12,38 +12,39 @@ $text = mb_strtoupper(clean_text($_POST['text'] ?? ''));
 $answer = fn(array $result): never => send_json($result, isset($result['error']) ? 422 : 200);
 
 // A shelf assistant covers pull runs, returns, and checkouts for other staff.
-if ($staff['role'] === 'SHELF_ASSISTANT' && !in_array($action, ['card', 'scan_checkout', 'checkout', 'scan_return', 'return', 'scan_hold', 'hold', 'scan_sweep', 'sweep'], true)) {
+if ($staff['role'] === 'SHELF_ASSISTANT' && !in_array($action, ['card', 'open', 'scan_checkout', 'checkout', 'scan_return', 'return', 'scan_hold', 'hold', 'scan_sweep', 'sweep'], true)) {
     fail(403, 'A librarian must do this.');
 }
 
 // ---- Who is it? ----
+// A card number (typed or scanned) only finds the person. They are served once the desk has seen their ID ('open').
 if ($action === 'card') {
-    $key = card_key();
-    if ($key === null) {
-        $answer(['error' => 'The QR key is not set up. Use the ID search.']);
-    }
-    $publicId = read_card_code($text, time(), $key);
+    $publicId = find_card($text);
     $member = $publicId === null ? null : load_member('u.public_id', $publicId);
     if ($member === null) {
-        $answer(['error' => 'This card is wrong or expired. Ask them to open it again.']);
+        $answer(['error' => 'No member has this card number. Check it, or search by name.']);
     }
-    serve_member($member);
-    $answer(['member' => member_panel($staff, $member)]);
+    $answer(['person' => id_to_check($member)]);
 }
 
 if ($action === 'search') {
     $search = clean_text($_POST['search'] ?? '');
-    $answer(mb_strlen($search) < 2 ? ['error' => 'Type at least 2 letters.'] : ['found' => search_members($search)]);
+    $answer(mb_strlen($search) < 2 ? ['error' => 'Type at least 2 letters.'] : ['found' => array_map('id_to_check', search_members($search))]);
 }
 
 if ($action === 'open') {
     $publicId = clean_text($_POST['member'] ?? '');
     $member = preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $publicId) ? load_member('u.public_id', $publicId) : null;
     if ($member === null || ($_POST['saw_id'] ?? '') !== '1') {
-        $answer(['error' => 'Look at their ID first, then tick the box.']);
+        $answer(['error' => 'Look at their ID first.']);
     }
     serve_member($member);
-    audit_log($staff['user_id'], 'ID_CHECK', 'desk', $member['user_id'], null, ['reason' => 'ID shown instead of the QR code']);
+    audit_log($staff['user_id'], 'ID_CHECK', 'desk', $member['user_id'], null, ['reason' => 'ID shown at the desk']);
+    // The company ID was just compared with the employee list, so the first-borrowing check is done too.
+    if ($member['member_type'] === 'EMPLOYEE' && $member['identity_verified_at'] === null && !is_own_account($staff, $member['user_id'])) {
+        check_identity($staff, $member['user_id']);
+        $member = load_member('u.user_id', $member['user_id']);
+    }
     $answer(['member' => member_panel($staff, $member)]);
 }
 
@@ -114,10 +115,6 @@ switch ($action) {
     case 'checkout':
         $result = check_out($staff, $userId, $copies);
         $answer(isset($result['error']) ? $result : $result + $panel());
-
-    case 'id_check':
-        $error = check_identity($staff, $userId);
-        $answer($error === null ? $panel() : ['error' => $error]);
 
     case 'renew':
         $problem = desk_problem($staff, $member);

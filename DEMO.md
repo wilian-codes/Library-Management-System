@@ -1,6 +1,6 @@
 # Demo script
 
-About 13 minutes, plus questions. It works without a scanner, QR key, email or PayMongo.
+About 13 minutes, plus questions. It works without a scanner, email or PayMongo.
 
 ## The day before
 
@@ -71,13 +71,13 @@ Afterward, return the rehearsal books at the desk.
 ### 5. Pickup and a walk-in together (2 minutes), as Lia
 
 1. Log Sam out, log in as Lia. Open **Desk**.
-2. Open "No QR code?". Search **kaye** *without* ticking the box and click the name: it refuses.
-3. Tick **I saw their ID** and click the name again.
+2. Type Kaye's card number (from her **My card** page) in the first box, or open "No card?" and search **kaye**.
+3. The screen says what to compare on her ID. Press **Does not match** first: nobody is served. Try again and press **ID matches**.
 4. Type Kaye's call number, Enter. Type **BUSN 1**, Enter. Press **Finish**.
 
 > "Nothing is saved until Finish, and then all the rules run again. One scan replaces a logbook line. The receipt goes out right away."
 
-If the QR key is set: open **My card** on a phone instead, and scan it.
+With a scanner: open **My card** on a phone and scan its QR code instead of typing.
 
 ### 6. A late return (2 minutes), as Lia
 
@@ -135,7 +135,7 @@ Measure these yourself before the presentation, three times each, and write down
 | Two people want the last copy? | The member and the copy are locked, and a unique index allows one active loan per copy. Not yet tested with two real people |
 | What if the internet is down? | Only Google Books, PayMongo and email need it. The rest needs the database server |
 | What if the PC is off at night? | The nightly job catches up, and never sends a message twice |
-| Why doesn't a screenshot of the QR code work? | It is signed and expires after a few minutes |
+| Can someone borrow with another person's card number? | No. The card only finds the account. The desk checks an ID every time before serving anyone |
 | Why can't employees be fined? | The Labor Code only allows wage deductions in limited cases, so I used suspensions and replacement instead |
 | Is personal data safe? | Consent with a version, roles, masked audit logs, and no ID details stored. It still needs HTTPS, and deleting old personal data is not built yet |
 | Why store both `call_no` and `copy_no`? | People and scanners use COOK 41. The number alone sorts 3 before 12 |

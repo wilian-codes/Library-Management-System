@@ -220,7 +220,9 @@ function send_verification(int $userId, string $email): void
             $email,
             'Verify your email for ' . setting('library_name'),
             "Open this link and enter your password to finish signing up:\r\n\r\n" . mail_link("auth/verify_email.php?token=$token")
-            . "\r\n\r\nIt works for " . setting_int('verify_link_hours') . " hours. If you did not sign up, ignore this email."
+            . "\r\n\r\nIt works for " . setting_int('verify_link_hours') . " hours. If you did not sign up, ignore this email.",
+            'Welcome',
+            ['Verify my email']
         );
     }
 }
@@ -296,7 +298,9 @@ function send_reset(int $userId, string $email, string $reason): bool
         $email,
         'Choose a password for ' . setting('library_name'),
         "$reason\r\n\r\nTo choose a new password, open this link:\r\n\r\n" . mail_link("auth/reset_password.php?token=$token")
-        . "\r\n\r\nIt works for " . setting_int('reset_link_minutes') . " minutes. If this was not you, ignore this email."
+        . "\r\n\r\nIt works for " . setting_int('reset_link_minutes') . " minutes. If this was not you, ignore this email.",
+        'Your account',
+        ['Choose a password']
     );
 }
 
@@ -339,7 +343,7 @@ function reset_password(string $token, #[SensitiveParameter] string $password): 
         return 'This link is wrong, used or expired. Ask for a new one.';
     }
 
-    send_mail($email, 'Your password was changed', 'Your ' . setting('library_name') . ' password was changed. If this was not you, ask at the library desk.');
+    send_mail($email, 'Your password was changed', 'Your ' . setting('library_name') . ' password was changed. If this was not you, ask at the library desk.', 'Your account');
 
     return null;
 }

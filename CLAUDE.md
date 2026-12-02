@@ -65,7 +65,7 @@ There is **no return box**. Borrowed books are only accepted at the desk, by a p
 | Payments | PayMongo hosted checkout, **test mode only** (`sk_test_` keys, no real money) |
 | Nightly job | A PHP script run by Windows Task Scheduler |
 | Book data | Google Books API, ISBN lookup: `GET https://www.googleapis.com/books/v1/volumes?q=isbn:<isbn>`. Books can always be typed in by hand instead |
-| Desk hardware | One USB 2D barcode scanner. It reads book barcodes and the QR code on a phone screen, and types into the page like a keyboard |
+| Desk hardware | One USB 2D barcode scanner. It reads book barcodes and the QR code on a member's card, and types into the page like a keyboard. Card numbers can also be typed |
 | Floor hardware | Any phone or tablet with a browser. Staff tap or type call numbers. The desk has a "Scan with a camera" box for a phone or tablet (browsers with BarcodeDetector, on https:// or localhost); the USB scanner stays the main way |
 | Optional | Node / Express / Hono, only if really needed (YAGNI) |
 
@@ -77,7 +77,7 @@ There is **no return box**. Borrowed books are only accepted at the desk, by a p
 ## 3. Coding Standard Policy (from LRN Development SOP, ITP 0002)
 
 - Use meaningful variable and function names.
-- Avoid hardcoded credentials or configurations (DB server, DB name and login, PayMongo keys, SMTP login and the QR signing key go in a config file that is **git-ignored**).
+- Avoid hardcoded credentials or configurations (DB server, DB name and login, PayMongo keys and SMTP login go in a config file that is **git-ignored**).
 - All code must include comments for complex logic.
 - Enforce folder structure conventions.
 - Principles: **YAGNI, KISS, DRY, SoC (Separation of Concerns)**.
@@ -158,8 +158,8 @@ index.php     → public landing page
 - The ISBN lookup works without a key, but the shared quota is often used up.
 
 ### 4.5 Circulation desk, librarian
-- Checkout: scan the member's QR code, scan each book, Finish, receipt. What each scan does is in Section 5.3.
-- Pickup: scan the QR code, the screen lists their books on hold by call number, scan each one.
+- Checkout: scan or type the member's card number, check their ID, scan each book, Finish, receipt. What each scan does is in Section 5.3.
+- Pickup: scan or type the card number, check their ID, the screen lists their books on hold by call number, scan each one.
 - Return: scan each book in front of the member, check condition, receipt on the spot.
 - Sweep and pull scanning: books brought from the floor are scanned here.
 - Renew, cash payments, the ID fallback (Section 5.9).
@@ -169,7 +169,7 @@ index.php     → public landing page
 - A request reserves a copy already at the hold shelf first, then one on a shelf, then one on the Just returned shelf.
 - Closing a REPLACEMENT (received, paid, found or waived) also closes its HR referral or membership cancellation. HR is told when a referral closes.
 - A membership is sold at the price the librarian saw. If it changed meanwhile, the sale stops.
-- The QR code is made by our own `services/qr.php` (no library). It is signed with `qr_key` from the config, or, when that is not set, with a key the library makes once in `storage/card.key` (git-ignored, never served). Each member also has a card number, part of their public id.
+- The QR code is made by our own `services/qr.php` (no library). The card's QR code holds only the card number (e.g. 3F2A-91C0-7B44, the start of the member's public id), so it is small, scans fast and can be typed when the scanner or camera is down.
 
 ### 4.6 Floor work, shelf assistant
 - **Sweeps** are part of **Return** at the desk: a book that isn't out counts as read inside. **Reshelve** is a checklist of the Just returned shelf at the end of the day: tick each book as it goes in; Finish marks the unticked ones missing and shows a summary. **Shelf checks** are a checklist of every copy that should be on the shelf; Finish marks the unticked ones missing and shows a summary, and every check is kept in a history table.
@@ -206,6 +206,7 @@ index.php     → public landing page
 - **In-app always**, email as an extra (PHPMailer, mock account). `email_enabled` turns notification emails off. Verification, password reset and HR emails are always sent.
 - Without `smtp` in the config, and always for reserved domains like `example.com`, emails are saved in `storage/mail`. Real email is only sent encrypted, with the server's certificate checked.
 - Sign-up and forgot-password send after the page is answered (`after_response()`), so a slow mail server doesn't show who has an account.
+- **Email design**: code writes plain text; `services/mail_layout.php` turns it into one branded HTML layout (sent with the plain text beside it). A line ending in ":" followed by lines becomes a list, a link alone on its line becomes a button. `NOTIFICATION_MAIL` in `services/notifications.php` gives each type its label and button. `php jobs/preview_emails.php` writes every email to `storage/mail/preview` to look at. Links use `app_url` from the config.
 - Types: checkout receipt, return receipt, payment receipt, ready for pickup, request cancelled, request declined, due soon (with a Renew button), overdue, book marked lost (replace by a date), missed pickup warning, found on the floor, **penalty issued** (what it is, why and until when), membership ending, suspension ended.
 - Reminders from the nightly job carry a `dedupe_key`, so a catch-up run never sends the same one twice.
 
@@ -243,7 +244,7 @@ to be heard first). Outsiders only pay for memberships, and may pay a lost book'
 2. **Approval** (shelf assistant or librarian, 8:00, 13:00, 16:00, on the Requests page): three tables by place, in walking order (the shelves, the Just returned shelf, the hold shelf), each with who asked and when. **Approve** when the book is in hand: it goes to the hold shelf (step 3). **Decline** (Not found) after looking on the tables and carts too: that copy becomes MISSING and the request is DECLINED with the reason "Not found on the shelf". A request shows as Completed once its book is returned.
 3. At the desk, scan the books and tap **Done**: the books become ON_HOLD, place HOLD_SHELF, `pickup_by` is set to 3 days later, and the member gets "Ready at the desk until <date>". If a request was cancelled in the meantime, the screen says "Put on the Just returned shelf".
 4. The librarian keeps them on the **hold shelf** behind the desk, sorted by call number. Only staff touch held books.
-5. **Pickup**: the member shows their QR code, the screen lists their books by call number, the librarian takes them from the hold shelf and scans each one. The rule checks run again. The first checkout of a borrowing sets its due date. Receipt right away.
+5. **Pickup**: the member shows their card and ID, the screen lists their books by call number, the librarian takes them from the hold shelf and scans each one. The rule checks run again. The first checkout of a borrowing sets its due date. Receipt right away.
 6. **Cancel**: the member can cancel a request before pickup, with no warning.
 7. **Expired**: after the pickup date the nightly job expires the request and sends a missed-pickup warning.
 8. **Clearing the hold shelf**: an expired or cancelled book becomes AVAILABLE but keeps place HOLD_SHELF, so it is never lost track of. Each morning the dashboard lists every book on the hold shelf that nobody is waiting for. The librarian scans them onto the Just returned shelf.
@@ -254,7 +255,7 @@ to be heard first). Outsiders only pay for memberships, and may pay a lost book'
 ### 5.3 Walk-in borrowing
 
 1. The member takes books from a shelf or the Just returned shelf.
-2. At the desk: scan the QR code, scan each book. If they already have an open borrowing, the books are added to it.
+2. At the desk: scan or type the card number, check their ID, scan each book. If they already have an open borrowing, the books are added to it.
 3. The rule checks run (limit, overdue, suspension, membership, ID check). Finish. Receipt with the due date.
 
 | Copy's status when scanned at checkout | What happens |
@@ -347,9 +348,9 @@ Inside use is counted per book, never per person.
 
 ### 5.9 Accounts and identity at the desk
 
-- The member's **QR code in the app is their library card**. It changes every few minutes (a short-lived signed code), so a screenshot stops working. The same scanner box reads member codes (they start with a fixed prefix) and book barcodes.
-- **No QR code** (no phone, dead battery): the librarian searches by name or employee number **only after seeing an ID**. Employees show their company ID (the number must match the employee list). Outsiders show any valid ID (the name must match). Nothing from the ID is stored.
-- **First borrowing by an employee**: the desk asks for the company ID once. If the number and name match, the librarian taps "ID checked" (`identity_verified_at`, `identity_verified_by`). Only the date and the staff member are stored. Staff accounts are marked checked when the admin creates them.
+- The member's **library card** is a **card number** (e.g. 3F2A-91C0-7B44) shown with its QR code on My card. It never changes, so the desk can scan it or type it. Because anyone could copy a number, **the desk checks an ID every time**: the card only finds the person, the screen shows what to compare (name, and for employees the employee number), and the member is served only after "ID matches". The book box also takes a scanned card, to switch members.
+- **No card** (no phone, forgot the number): the librarian searches by name or employee number, then the same ID check. Employees show their company ID (the number must match the employee list). Outsiders show any valid ID with a photo (the name must match). Nothing from the ID is stored.
+- **First borrowing by an employee**: the first time the desk confirms an employee's company ID, that also records the one-time company ID check (`identity_verified_at`, `identity_verified_by`). Only the date and the staff member are stored. Staff accounts are marked checked when the admin creates them.
 - **Own account rule**: staff can't do any of these on their own account: checkout, pickup, return, check in as found, record a cash payment, mark a replacement received, ID check, void, waive, or change role. Online things any member can do for themselves (request, cancel, renew, pay online) are fine.
 - The desk scan box also accepts a typed call number (COOK 41) if a barcode won't scan. For a return or a found book the screen then shows the title and the borrower, and asks for a confirmation.
 
@@ -568,7 +569,7 @@ Saves `last_job_run_at` and catches up on everything since then if the PC was of
 - **Lost books**: `lost_after_overdue_days` (30), `lost_counts_as_days` (30), `replacement_days` (30), `allow_lost_book_payment` (on), `missing_to_lost_days` (30), `missing_check_limit` (2)
 - **Floor work**: `reshelve_alert_count` (30), `reshelve_skip_limit` (2)
 - **Payments**: `online_payments_enabled` (on), `payment_pending_hours` (24)
-- **Security**: `login_max_failures` (5), `login_lock_minutes` (15), `password_min_length` (8), `session_timeout_minutes` (30), `verify_link_hours` (24), `reset_link_minutes` (30), `qr_valid_minutes` (3)
+- **Security**: `login_max_failures` (5), `login_lock_minutes` (15), `password_min_length` (8), `session_timeout_minutes` (30), `verify_link_hours` (24), `reset_link_minutes` (30). (`qr_valid_minutes` was removed by `database/002_remove_card_code_minutes.sql`.)
 - **Privacy**: `privacy_notice`, `privacy_notice_version` (1.0), `account_retention_months` (12)
 - **System** (not editable): `last_job_run_at`
 
@@ -601,8 +602,8 @@ We do **not** use real LRN data, so all data is mock. `php database/seed_mock_da
 - `password_hash()` for passwords, never plain text. Login lock after 5 failures.
 - Role check on **every** page and API endpoint, not only hidden buttons. Also an ownership check on member records, and the own account rule.
 - CSRF token on forms, `htmlspecialchars()` on all output.
-- DB server, name and login, PayMongo keys, SMTP login and the QR signing key in `connection/config.php`, listed in `.gitignore`. Commit `config.example.php` instead. **Test keys only.**
-- The member QR code is a short-lived signed token, checked on the server.
+- DB server, name and login, PayMongo keys and SMTP login in `connection/config.php`, listed in `.gitignore`. Commit `config.example.php` instead. **Test keys only.**
+- The card number only finds a member. The desk serves them only after comparing their ID, and the server refuses until that is confirmed.
 - Data Privacy Act basics: privacy notice and consent at sign-up (saved as `privacy_consent_at` and `privacy_notice_version`), collect only what the library needs, borrowing history visible only to the member and staff, nothing from an ID stored except that it was checked.
 - **Data-keeping period**: 12 months after an account is closed, its name, email, phone and employee link are anonymized. Loan counts stay for reports. An account with an open borrowing or an active penalty is never anonymized.
 - Public repo: no real names, no real employee numbers, no company files, no internal server or database names.
@@ -653,10 +654,10 @@ We do **not** use real LRN data, so all data is mock. `php database/seed_mock_da
 - [x] Phase 1, part 4 (Dec 1): books and copies (ISBN lookup, call numbers, barcodes, repair, withdraw, restore)
 - [x] Phase 1, part 5 (Dec 1): the public page (search, categories, book page, rules, hours, plans)
 - [x] Phase 1, part 6 (Dec 1): categories, authors, locations, shelves, departments and plans (one shared design in `services/lists.php`), and the Settings page
-- [x] Phase 1, part 7 (Dec 1): the desk (QR card, ID search and check, checkout, returns, renew, cash memberships, voids, receipts)
+- [x] Phase 1, part 7 (Dec 1): the desk (card number, ID search and check, checkout, returns, renew, cash memberships, voids, receipts)
 - [x] Phase 1, part 8 (Dec 1): the basic nightly job (`jobs/nightly.php`, rules in `services/nightly.php`): due soon, overdue, memberships ending and ended
 - [x] Phase 1, part 9 (Dec 1): PHPMailer v7.2.0 in `lib/phpmailer` (4 files, fingerprints checked against the official repository)
-- [ ] Phase 1, left to set up: `qr_key` and `smtp` in `config.php`, a real test email (`php jobs/send_test_email.php <address>`), the job in Task Scheduler
+- [ ] Phase 1, left to set up: `smtp` in `config.php`, a real test email (`php jobs/send_test_email.php <address>`), the job in Task Scheduler
 - [x] Phase 2 (Dec 1): online requests and cancelling, pull runs, the hold shelf, swapping a requested copy at checkout, all penalties, waiving, replacements received or paid, found copies, and the phase 2 nightly steps
 - [x] Phase 3 (Dec 1): sweeps, reshelving runs, shelf checks, marking a missing copy lost early, labels (Code 128) and reports
 - [x] Phase 4 (Dec 1): PayMongo test payments for memberships, Check payment, cancelling, and the nightly recheck. Tested only against a pretend PayMongo so far

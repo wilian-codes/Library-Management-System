@@ -596,7 +596,7 @@ function check_identity(array $staff, int $userId): ?string
     });
 }
 
-/** For members without their QR code. The librarian sees an ID before opening one. */
+/** For members without their card. The desk sees an ID before serving one. */
 function search_members(string $search): array
 {
     $like = like_text($search);

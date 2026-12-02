@@ -20,6 +20,34 @@ function add_notification_once(int $userId, string $type, string $title, string 
         : add_notification($userId, $type, $title, $body, $dedupeKey);
 }
 
+/**
+ * How each kind of message looks as an email: the small word above the title, and the button to the page it is about.
+ * [label, button text, page]
+ */
+const NOTIFICATION_MAIL = [
+    'CHECKOUT_RECEIPT' => ['Receipt', 'See my borrowing', 'pages/history.php'],
+    'RETURN_RECEIPT' => ['Receipt', 'See my borrowing', 'pages/history.php'],
+    'PAYMENT_RECEIPT' => ['Receipt', 'See my membership', 'pages/membership.php'],
+    'READY_FOR_PICKUP' => ['Ready for you', 'See my requests', 'pages/history.php?show=now'],
+    'REQUEST_CANCELLED' => ['Request', 'See my borrowing', 'pages/history.php'],
+    'REQUEST_DECLINED' => ['Request', 'Find another book', 'pages/dashboard.php'],
+    'DUE_SOON' => ['Reminder', 'Renew or see my books', 'pages/history.php'],
+    'OVERDUE' => ['Overdue', 'See my books', 'pages/history.php'],
+    'BOOK_LOST' => ['Lost book', 'See my borrowing', 'pages/history.php'],
+    'MISSED_PICKUP' => ['Missed pickup', 'See my borrowing', 'pages/history.php'],
+    'FOUND_ON_FLOOR' => ['Returned for you', 'See my borrowing', 'pages/history.php'],
+    'PENALTY_ISSUED' => ['Penalty', 'See why', 'pages/history.php'],
+    'SUSPENSION_ENDED' => ['Good news', 'Browse books', 'pages/dashboard.php'],
+    'MEMBERSHIP_ENDING' => ['Membership', 'Renew my membership', 'pages/membership.php'],
+];
+
+function send_notification_mail(array $row): bool
+{
+    [$label, $buttonText, $page] = NOTIFICATION_MAIL[$row['type']] ?? ['', 'Open the library', 'pages/dashboard.php'];
+
+    return send_mail($row['email'], $row['title'], $row['body'], $label, [$buttonText, mail_link($page)]);
+}
+
 /** Emails messages that are already saved. A failed email never stops the desk: the in-app message is there. */
 function email_notifications(array $ids): void
 {
@@ -30,10 +58,10 @@ function email_notifications(array $ids): void
     foreach ($ids as $id) {
         try {
             $row = row_of(
-                'SELECT n.title, n.body, u.email FROM dbo.libsys_notifications AS n JOIN dbo.libsys_users AS u ON u.user_id = n.user_id WHERE n.notification_id = ?',
+                'SELECT n.type, n.title, n.body, u.email FROM dbo.libsys_notifications AS n JOIN dbo.libsys_users AS u ON u.user_id = n.user_id WHERE n.notification_id = ?',
                 [$id]
             );
-            if ($row !== null && send_mail($row['email'], $row['title'], $row['body'])) {
+            if ($row !== null && send_notification_mail($row)) {
                 db()->prepare('UPDATE dbo.libsys_notifications SET emailed_at = GETDATE() WHERE notification_id = ?')->execute([$id]);
             }
         } catch (Throwable $error) {

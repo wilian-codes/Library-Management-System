@@ -43,7 +43,10 @@ function say(text, isGood = false) {
     }
 }
 
-const isCard = (text) => text.toUpperCase().startsWith('LIBM:');
+// A card number: 3F2A-91C0-7B44. Typed ones may leave out the dashes; in the book box only the printed form counts,
+// so a 12-digit book barcode is never taken for a card.
+const isCard = (text) => /^[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}$/i.test(text);
+const isPrintedCard = (text) => /^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$/i.test(text);
 const focusNext = () => (isCheckout && member === null ? memberText : scanText)?.focus();
 
 /** Returns the answer, or null after showing the error. */
@@ -160,9 +163,6 @@ function showMember(shown) {
     }
 
     const actions = make('div', '', 'actions member-actions');
-    if (member.needs_id_check) {
-        addButton(actions, 'Company ID checked', 'Does the number and name on the company ID match?', () => send('id_check'));
-    }
     if (member.can_renew) {
         addButton(actions, 'Renew', 'Renew every book they have out?', () => send('renew'));
     }
@@ -305,18 +305,40 @@ async function addBook(text) {
     showBasket();
 }
 
-async function findMember(fields, action = 'card') {
+/**
+ * The card only says who it should be. A card number can be typed or photographed,
+ * so the member is served only after the desk compares their ID with what the server sent.
+ */
+async function confirmId(person) {
     if (basket.length > 0 && !await window.askFirst({ title: 'Start with another member?', text: 'The scanned books are not checked out yet.', yes: 'Start over' })) {
+        return null;
+    }
+    const isSure = await window.askFirst({
+        title: 'Check their ID',
+        text: person.check,
+        details: [['Name', person.name], ['Member', person.type], ['Card no.', person.card]],
+        yes: 'ID matches',
+        no: 'Does not match',
+    });
+    if (!isSure) {
+        say('Not served. Without a matching ID, they can still read inside.');
         return null;
     }
     basket = [];
     showBasket();
-    const answer = await send(action, fields);
+    const answer = await send('open', { member: person.id, saw_id: '1' });
     if (answer) {
         showAnswer(answer);
         showBasket();
     }
     return answer;
+}
+
+async function findCard(text) {
+    const answer = await send('card', { text });
+    if (answer) {
+        await confirmId(answer.person);
+    }
 }
 
 // ---- Events ----
@@ -329,10 +351,10 @@ document.getElementById('member_form')?.addEventListener('submit', async (event)
         return;
     }
     if (!isCard(text)) {
-        say('That is not a member card. Scan the QR code in their app, or search by name below.');
+        say('That is not a card number. It looks like 3F2A-91C0-7B44. No card? Search by name below.');
         return;
     }
-    await findMember({ text });
+    await findCard(text);
 });
 
 document.getElementById('scan').addEventListener('submit', async (event) => {
@@ -343,8 +365,8 @@ document.getElementById('scan').addEventListener('submit', async (event) => {
         return;
     }
     // A member card scanned into the book box starts with that member.
-    if (isCheckout && isCard(text)) {
-        await findMember({ text });
+    if (isCheckout && isPrintedCard(text)) {
+        await findCard(text);
         return;
     }
     await addBook(text);
@@ -386,7 +408,6 @@ document.getElementById('clear').addEventListener('click', async () => {
 document.getElementById('search')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const list = document.getElementById('found');
-    const sawId = document.getElementById('saw_id');
     const answer = await send('search', { search: document.getElementById('search_text').value });
     list.replaceChildren();
     if (!answer) {
@@ -397,13 +418,12 @@ document.getElementById('search')?.addEventListener('submit', async (event) => {
     }
     answer.found.forEach((person) => {
         const item = make('li');
-        item.append(make('span', `${person.first_name} ${person.last_name}, ${person.employee_no ?? 'outsider'}`));
+        item.append(make('span', `${person.name}, ${person.type}`));
         const choose = make('button', 'Serve', 'small-button');
         choose.type = 'button';
         choose.addEventListener('click', async () => {
-            const opened = await findMember({ member: person.public_id, saw_id: sawId.checked ? '1' : '' }, 'open');
+            const opened = await confirmId(person);
             if (opened) {
-                sawId.checked = false;   // every member needs their own ID check
                 list.replaceChildren();
                 document.getElementById('fallback').open = false;
             }
