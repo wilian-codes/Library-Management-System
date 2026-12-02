@@ -15,7 +15,7 @@ const COPY_GONE = ['' => 'This copy no longer exists.'];
 function book_copies(int $bookId): array
 {
     return rows_of(
-        'SELECT c.copy_id, c.call_no, c.accession_no, c.condition, c.status, c.place, c.deleted_at, c.withdraw_reason, s.code AS shelf
+        'SELECT c.copy_id, c.call_no, c.accession_no, c.condition, c.status, c.place, c.deleted_at, c.withdraw_reason, c.listed_price, c.acquired_at, s.code AS shelf
          FROM dbo.libsys_book_copies AS c JOIN dbo.libsys_shelves AS s ON s.shelf_id = c.shelf_id
          WHERE c.book_id = ?
          ORDER BY CASE WHEN c.deleted_at IS NULL THEN 0 ELSE 1 END, c.copy_no, c.copy_id',

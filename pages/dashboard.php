@@ -35,7 +35,7 @@ $to = filter_date(query_text('to')) ?: date('Y-m-d');
 $numberLinks = [
     'Requests to approve' => ['cart', 'pages/requests.php'],
     'Pickups waiting' => ['clock', 'pages/requests.php?show=ready'],
-    'Hold shelf to clear' => ['shelf', 'pages/desk.php?mode=hold'],
+    'Hold shelf to clear' => ['shelf', 'pages/requests.php?show=ready'],
     'Cash today' => ['money', 'pages/transactions.php'],
     'Payments pending' => ['clock', 'pages/transactions.php?status=PENDING'],
     'Missing books' => ['find', 'pages/dashboard.php#missing'],

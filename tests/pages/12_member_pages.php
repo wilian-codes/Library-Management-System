@@ -30,6 +30,18 @@ $paid = (int) $one("SELECT COUNT(*) FROM dbo.libsys_transactions t JOIN dbo.libs
 [, $bob] = login('bob.hill@example.com'); $r = http('pages/membership.php', null, $bob);
 check('membership: every payment is listed', $paid === 0 || substr_count($r['body'], 'data-label="Amount"') === min($paid, 50), "expected $paid");
 
+// Choosing a plan to pay at the desk
+$plan = $one("SELECT TOP 1 plan_id FROM dbo.libsys_membership_plans WHERE is_active = 1 AND deleted_at IS NULL ORDER BY months");
+$price = $one("SELECT price FROM dbo.libsys_membership_plans WHERE plan_id = $plan");
+$fx = $sess['finn.rivers']; $ftok = token(http('pages/membership.php', null, $fx)['body']);
+check('membership: plans can be chosen to pay at the desk', str_contains($get('pages/membership.php', 'finn.rivers')['body'], 'Choose, pay at the desk'));
+$fx = $sess['finn.rivers']; $r = http('api/membership.php', ['action' => 'choose', 'plan' => $plan, 'price' => $price, 'csrf_token' => $ftok], $fx);
+check('choose a plan', $r['code'] === 200 && str_ends_with((string) (json_decode($r['body'], true)['redirect'] ?? ''), 'membership.php?done=chosen'), $r['body']);
+$fx = $sess['finn.rivers']; $r = http('api/membership.php', ['action' => 'choose', 'plan' => $plan, 'price' => '1', 'csrf_token' => $ftok], $fx); check('choose: wrong price refused', $r['code'] === 422);
+$fx = $sess['finn.rivers']; $r = http('api/membership.php', ['action' => 'choose', 'plan' => $plan, 'price' => $price], $fx); check('choose: needs the token', $r['code'] === 403);
+$chosen = ["X-Test-Sql: INSERT INTO dbo.libsys_memberships (user_id, plan_id, status) SELECT user_id, $plan, 'PENDING' FROM dbo.libsys_users WHERE email = 'finn.rivers@example.com'"];
+$r = $get('pages/membership.php', 'finn.rivers', $chosen); check('chosen plan: steps to pay at the desk, and cancel', $fine($r, 'Waiting for payment at the desk') && str_contains($r['body'], 'Cancel the plan') && str_contains($r['body'], 'Pay at the desk'));
+
 // Request box
 $bk = $one("SELECT TOP 1 b.book_id FROM dbo.libsys_books b WHERE b.deleted_at IS NULL AND EXISTS (SELECT 1 FROM dbo.libsys_book_copies c WHERE c.book_id = b.book_id AND c.status = 'AVAILABLE' AND c.deleted_at IS NULL) ORDER BY b.book_id");
 $r = $get("pages/catalog_book.php?id=$bk", 'kaye.torres'); check('book page: the request box shows what happens next', $fine($r, '<dialog class="sheet borrow" id="borrow"') && str_contains($r['body'], 'after this one') && str_contains($r['body'], 'Pick up'));

@@ -149,11 +149,57 @@ function request_not_found(array $staff, int $loanId, bool $tryOther = true): ar
 function hold_shelf_to_clear(): array
 {
     return rows_of(
-        "SELECT c.call_no, b.title FROM dbo.libsys_book_copies AS c
+        "SELECT c.copy_id, c.call_no, b.title FROM dbo.libsys_book_copies AS c
          JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
          JOIN dbo.libsys_categories AS g ON g.category_id = b.category_id
          WHERE c.status = 'AVAILABLE' AND c.place = 'HOLD_SHELF' AND c.deleted_at IS NULL
          ORDER BY g.code, c.copy_no"
+    );
+}
+
+/**
+ * Books nobody is waiting for go from the hold shelf to the Just returned shelf. Only copies still
+ * AVAILABLE there are moved, so one that was requested again meanwhile stays put. Returns ['error'] or ['note'].
+ */
+function clear_hold_shelf(array $staff, array $copyIds): array
+{
+    if (!$copyIds || count($copyIds) > MAX_SCANS) {
+        return ['error' => 'Choose a book first.'];
+    }
+
+    $copyIds = array_values(array_unique($copyIds));
+    $marks = implode(',', array_fill(0, count($copyIds), '?'));
+
+    return in_transaction(function () use ($staff, $copyIds, $marks): array {
+        $moved = db()->prepare(
+            "UPDATE dbo.libsys_book_copies SET place = 'JUST_RETURNED', reshelve_skips = 0, updated_at = GETDATE()
+             WHERE copy_id IN ($marks) AND status = 'AVAILABLE' AND place = 'HOLD_SHELF' AND deleted_at IS NULL"
+        );
+        $moved->execute($copyIds);
+        $count = $moved->rowCount();
+        if ($count === 0) {
+            return ['error' => 'Nothing to move: someone already cleared them, or they were requested again.'];
+        }
+
+        audit_log($staff['user_id'], 'PULL_RUN', 'book_copies', null, null, ['just_returned' => $count]);
+
+        return ['note' => $count === 1 ? 'Moved 1 book. Put it in its section on the Just returned shelf.' : "Moved $count books. Put them in their sections on the Just returned shelf."];
+    });
+}
+
+/** A member's books waiting on the hold shelf, in the order they sit there (by call number). */
+function ready_for_pickup(int $userId): array
+{
+    return rows_of(
+        "SELECT c.copy_id, c.call_no, b.title, l.pickup_by
+         FROM dbo.libsys_borrow_sessions AS s
+         JOIN dbo.libsys_loans AS l ON l.session_id = s.session_id AND l.status = 'ON_HOLD'
+         JOIN dbo.libsys_book_copies AS c ON c.copy_id = l.copy_id
+         JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
+         JOIN dbo.libsys_categories AS g ON g.category_id = b.category_id
+         WHERE s.user_id = ? AND s.status = 'OPEN'
+         ORDER BY g.code, c.copy_no",
+        [$userId]
     );
 }
 

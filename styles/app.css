@@ -807,11 +807,15 @@ dialog.sheet.wide { width: min(44rem, calc(100% - 2rem)); }
 .photo-cover { padding: 0; background: #eee; }
 .photo-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
-/* Labels: spine, QR code, number and title */
-.label { display: grid; grid-template-columns: 4rem 4.4rem minmax(0, 1fr); align-items: center; gap: .6rem; }
+/* Labels: the QR code on the left; the call number, barcode and title beside it; the category colour as a strip */
+.label { display: grid; grid-template-columns: 4.4rem minmax(0, 1fr); align-items: center; gap: .75rem; border-left: .45rem solid var(--c, #fff); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .label-qr svg { display: block; width: 4.4rem; height: 4.4rem; }
-.label-text { display: grid; gap: .15rem; min-width: 0; }
+.label-text { display: grid; gap: .1rem; min-width: 0; line-height: 1.25; }
+.label-call { font-size: 1.35rem; letter-spacing: .02em; }
+.label-barcode { font-weight: 600; font-variant-numeric: tabular-nums; }
 .label-text small { overflow: hidden; color: #333; text-overflow: ellipsis; white-space: nowrap; }
+.label-form textarea { max-width: 36rem; }
+@media print { .label-preview { margin: 0; padding: 0; border: 0; background: none; } }
 
 /* Desk camera */
 .camera-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: 1rem; }
@@ -843,7 +847,6 @@ dialog .member-head .avatar.big { margin: 0; width: 3.4rem; height: 3.4rem; font
 /* ---- Card, labels ---- */
 .labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .5rem; }
 .label { padding: .5rem; border: 1px dashed #a89f9a; background: #fff; break-inside: avoid; }
-.spine { display: grid; align-content: center; width: 4rem; border: 1px solid #000; text-align: center; font-size: 1.2rem; line-height: 1.2; }
 
 /* ---- Folded menu, wide screens only ---- */
 @media (min-width: 48.01rem) {
@@ -956,3 +959,58 @@ dialog .member-head .avatar.big { margin: 0; width: 3.4rem; height: 3.4rem; font
     .staff .layout > main { max-width: none; padding: 0; }
     .card { box-shadow: none; }
 }
+
+/* Users: filters beside the tabs, actions in the account box */
+.inline-filters { flex: 1 1 32rem; grid-template-columns: minmax(12rem, 2fr) repeat(auto-fit, minmax(8rem, 1fr)); margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
+.staff .inline-filters { padding: 0; border: 0; box-shadow: none; background: none; }
+dialog .member-head > .badge { margin-left: auto; }
+dialog .form { max-width: none; margin-top: 1rem; }
+dialog .form h3 { margin: 0 0 .2rem; }
+.user-actions { align-items: center; padding-top: 1rem; border-top: 1px solid var(--line); }
+.user-actions form { margin: 0; }
+.user-actions .button { margin-right: auto; }
+
+/* A plan chosen online, waiting for payment at the desk */
+.chosen-plan-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin: .4rem 0 1rem; padding: 1.1rem 1.2rem; border: 1px solid #f3d6a6; border-radius: 1rem; background: #fffaf0; }
+.chosen-plan-card h3 { margin: .1rem 0 .2rem; font-size: 1.3rem; }
+.chosen-plan-card .muted { margin: 0; }
+.chosen-plan-card form { margin: 0; }
+.member-card .chosen-plan { display: block; margin: .6rem 0 0; padding: .55rem .8rem; border-radius: .8rem; white-space: normal; }
+
+/* Desk: a member's books waiting on the hold shelf, ticked as they are scanned */
+.pickup-card .lines li > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .7rem; min-width: 0; }
+.pickup-card .lines li.is-scanned { opacity: .6; }
+.pickup-card .lines li.is-scanned strong { text-decoration: line-through; }
+.pickup-card .muted-small { flex-basis: 100%; }
+
+/* Category colours: one fixed set (CATEGORY_COLORS), chosen by the librarian */
+.swatch { display: inline-block; flex: none; width: .8rem; height: .8rem; border-radius: 50%; vertical-align: -.05rem; background: var(--c, transparent); }
+.swatch-none { border: 1.5px dashed var(--muted); }
+.swatch-rose { --c: #db2777; } .swatch-red { --c: #dc2626; } .swatch-orange { --c: #ea580c; } .swatch-amber { --c: #d97706; }
+.swatch-lime { --c: #65a30d; } .swatch-green { --c: #15803d; } .swatch-teal { --c: #0d9488; } .swatch-sky { --c: #0284c7; }
+.swatch-blue { --c: #1d4ed8; } .swatch-violet { --c: #7c3aed; } .swatch-brown { --c: #92400e; } .swatch-slate { --c: #475569; }
+.swatch-picker { display: flex; flex-wrap: wrap; gap: .45rem; margin: .4rem 0 .9rem; padding: 0; border: 0; }
+.swatch-picker legend { margin-bottom: .45rem; padding: 0; font-weight: 600; }
+.swatch-picker label { display: inline-flex; align-items: center; gap: .4rem; margin: 0; padding: .38rem .75rem; border: 1px solid var(--line); border-radius: 2rem; font-weight: 500; cursor: pointer; }
+.swatch-picker input { position: absolute; opacity: 0; pointer-events: none; }
+.swatch-picker label:has(input:checked) { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.swatch-picker label:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Shelves as cards */
+.shelf-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: 1rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+.shelf-card { display: flex; flex-direction: column; gap: .2rem; padding: 1.1rem 1.15rem; border: 1px solid var(--line); border-radius: 1.1rem; background: var(--card); }
+.shelf-card-top { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.shelf-sign { display: inline-flex; align-items: center; gap: .45rem; font-size: 1.05rem; }
+.shelf-card h3 { margin: .45rem 0 0; font-size: 1rem; }
+.shelf-card progress { margin: .7rem 0 .1rem; }
+.shelf-card .small-button { align-self: flex-start; margin-top: .7rem; }
+.warn-text { color: #b45309; font-weight: 600; }
+
+/* Transactions: taking a cash payment */
+#take_payment { margin-bottom: 1.1rem; }
+#take_payment > .card { margin: 0; }
+.member-card .note-line { margin: .8rem 0 .4rem; padding: .6rem .8rem; border-radius: .8rem; background: var(--inner); font-size: .92rem; }
+.pay-actions { flex-direction: column; align-items: stretch; gap: .5rem; }
+.pay-actions .small-button { justify-content: flex-start; }
+.member-card > button { margin-top: 1.1rem; }
+.category-cell { display: inline-flex; align-items: center; gap: .45rem; }

@@ -1,9 +1,10 @@
 // The desk screen. A scanner types into a box and presses Enter.
-// Checkout: the member's card in the first box, books in the second. Return and hold shelf: books only.
+// Checkout: the member's card in the first box, books in the second. Their books on the hold shelf are listed
+// so they can be picked up in the same checkout. Return: books only.
 // Nothing is saved until Finalize, and the server checks everything again then.
 
 const desk = document.getElementById('desk');
-const mode = desk.dataset.mode;                  // checkout, return or hold
+const mode = desk.dataset.mode;                  // checkout or return
 const isCheckout = mode === 'checkout';
 const isReturn = mode === 'return';
 const conditions = JSON.parse(desk.dataset.conditions);
@@ -17,6 +18,7 @@ const basketEmpty = document.getElementById('basket_empty');
 const basketCount = document.getElementById('basket_count');
 const finishButton = document.getElementById('finish');
 const summary = document.getElementById('summary');
+const pickupCard = document.getElementById('pickup');
 const memberHint = memberPanel?.innerHTML ?? '';   // our own markup, put back on Start over
 
 let member = null;
@@ -97,6 +99,7 @@ function showMember(shown) {
         scanText.disabled = member === null;
         scanButton.disabled = member === null;
     }
+    showPickup();
     if (member === null) {
         memberPanel.innerHTML = memberHint;
         return;
@@ -147,13 +150,6 @@ function showMember(shown) {
                     yes: 'Yes, received',
                 }, () => send('replaced', { penalty: penalty.id }));
             }
-            if (penalty.pay) {
-                addButton(actions, `Paid in cash, ${penalty.pay.text}`, {
-                    title: 'Paid in cash?',
-                    text: `Did you receive ${penalty.pay.text} for this lost book?`,
-                    yes: 'Yes, paid',
-                }, () => send('paid', { penalty: penalty.id, price: penalty.pay.price }));
-            }
             if (actions.children.length) {
                 line.append(actions);
             }
@@ -166,12 +162,35 @@ function showMember(shown) {
     if (member.can_renew) {
         addButton(actions, 'Renew', 'Renew every book they have out?', () => send('renew'));
     }
-    member.plans.forEach((plan) => {
-        addButton(actions, `Cash: ${plan.text}`, `Did you receive ${plan.text}?`, () => send('membership', { plan: plan.id, price: plan.price }));
-    });
+    // Money is taken on the Transactions page; the desk only says that a payment is waiting.
+    if (member.pay_note) {
+        memberPanel.append(make('p', member.pay_note, 'badge wait chosen-plan'));
+    }
     if (actions.children.length) {
         memberPanel.append(actions);
     }
+}
+
+/** Their books on the hold shelf, in shelf order. A scanned one is ticked. */
+function showPickup() {
+    if (!pickupCard) {
+        return;
+    }
+    const ready = member?.ready ?? [];
+    pickupCard.hidden = ready.length === 0;
+    const list = document.getElementById('pickup_list');
+    list.replaceChildren();
+    const scanned = new Set(basket.map((item) => item.id));
+    document.getElementById('pickup_count').textContent = `${ready.filter((book) => scanned.has(book.id)).length} of ${ready.length}`;
+
+    ready.forEach((book) => {
+        const isScanned = scanned.has(book.id);
+        const line = make('li', '', isScanned ? 'is-scanned' : '');
+        const text = make('div');
+        text.append(make('span', book.call, 'call'), make('strong', book.title), make('small', book.until, 'muted-small'));
+        line.append(text, make('span', isScanned ? 'Scanned' : 'On the hold shelf', isScanned ? 'badge ok' : 'badge wait'));
+        list.append(line);
+    });
 }
 
 function addButton(parent, label, question, work) {
@@ -235,6 +254,7 @@ function showBasket() {
     basketEmpty.hidden = basket.length > 0;
     basketCount.textContent = String(basket.length);
     finishButton.disabled = basket.length === 0 || (isCheckout && member === null);
+    showPickup();
 
     basket.forEach((item) => {
         const row = make('tr');
@@ -380,7 +400,6 @@ finishButton.addEventListener('click', async () => {
     const question = {
         checkout: { title: `Check out ${basket.length} ${basket.length === 1 ? 'book' : 'books'}?`, details: [['Member', member?.name ?? ''], ['Books', titles.join(', ')]], yes: 'Check out' },
         return: { title: `Finalize ${basket.length} ${basket.length === 1 ? 'book' : 'books'}?`, details: [['Returned', String(basket.filter((item) => item.kind === 'loan').length)], ['Read inside or found', String(basket.filter((item) => item.kind !== 'loan').length)], ['Books', titles.join(', ')]], yes: 'Finalize' },
-        hold: { title: `Put away ${basket.length} ${basket.length === 1 ? 'book' : 'books'}?`, details: [['Books', titles.join(', ')]], yes: 'Finalize' },
     }[mode];
     if (!await window.askFirst(question)) {
         return;

@@ -35,7 +35,7 @@ Everything you finish is saved, so **the demo can only be done once with this ca
 - **Iris** instead of Kaye (`iris.mendoza@example.com`)
 - **How to Win Friends and Influence People** instead of Atomic Habits
 - **Leaders Eat Last** (BUSN 7) instead of Good to Great
-- **Eve** instead of Cora. Eve has an unfinished online payment, so the cash button is missing. That shows the rule, but not the sale
+- **Eve** instead of Cora. Eve has an unfinished online payment, so Transactions shows no plans for her. That shows the rule, but not the sale
 - For Dino, scan both books, read the screen, and press **Start over** instead of Finish
 
 Afterward, return the rehearsal books at the desk.
@@ -63,7 +63,7 @@ Afterward, return the rehearsal books at the desk.
 ### 4. Pull run (1.5 minutes), second browser, as Sam
 
 1. Open **Pull run**. Point at the order: shelves, then the Just returned shelf.
-2. Note Kaye's call number. Open **Desk → Hold shelf**, type it, press **Done**.
+2. Open **Requests**. Find Kaye's book and press **Approve** (you have it in hand). It goes to the hold shelf.
 3. Back in Kaye's browser, reload the dashboard: "Ready, pick up by…" and the message.
 
 > "The list is in walking order, and works on a phone. If a book isn't there, 'Not found' finds another copy, or tells the member honestly."
@@ -73,7 +73,7 @@ Afterward, return the rehearsal books at the desk.
 1. Log Sam out, log in as Lia. Open **Desk**.
 2. Type Kaye's card number (from her **My card** page) in the first box, or open "No card?" and search **kaye**.
 3. The screen says what to compare on her ID. Press **Does not match** first: nobody is served. Try again and press **ID matches**.
-4. Type Kaye's call number, Enter. Type **BUSN 1**, Enter. Press **Finish**.
+4. Her book shows under **Ready for pickup**. Type its call number, Enter: it is ticked. Type **BUSN 1**, Enter. Press **Finalize**.
 
 > "Nothing is saved until Finish, and then all the rules run again. One scan replaces a logbook line. The receipt goes out right away."
 
@@ -89,9 +89,9 @@ With a scanner: open **My card** on a phone and scan its QR code instead of typi
 
 ### 7. An outsider buys a membership (1 minute), as Lia
 
-1. **Desk → Checkout**, search **cora**, tick the box, open.
-2. Point at "no active membership". Press **Cash: 1 month**, confirm.
-3. Open **Transactions**. There is no Void button on it.
+1. **Transactions → Take a cash payment**, search **cora**, tick the box, open.
+2. Point at "No active membership". Press **Cash: 1 month**, confirm.
+3. Look at the new row under Every payment. There is no Void button on it.
 
 > "I recorded it, so I can't void it. Another staff member has to. Wrong entries are never edited or deleted."
 

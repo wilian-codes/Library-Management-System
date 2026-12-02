@@ -88,7 +88,7 @@ require __DIR__ . '/../components/header.php';
                 if (!$isInactive) {
                     $action('deactivate', 'Deactivate', 'Deactivate this account? They are logged out at once.');
                 }
-                $action('delete', 'Delete', 'Delete this account? Its email, phone and employee number become free. This cannot be undone here.', 'danger');
+                $action('delete', 'Archive', 'Archive this account? It can no longer log in, and its email, phone and employee number become free. It can be restored from Users, Archived.', 'danger');
                 ?>
             </section>
         <?php endif; ?>

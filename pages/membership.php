@@ -3,6 +3,8 @@ require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/online_payments.php';
 require __DIR__ . '/../services/dashboard.php';
 require __DIR__ . '/../services/catalog.php';
+require __DIR__ . '/../services/card.php';
+require __DIR__ . '/../components/field.php';
 
 $user = require_login();
 $me = load_member('u.user_id', $user['user_id']);
@@ -13,6 +15,7 @@ if (!$me['needs_membership']) {
 
 $end = my_membership_end($user['user_id']);
 $pending = pending_payment($user['user_id']);
+$chosen = desk_plan($user['user_id']);   // a plan waiting for payment at the desk
 $problem = buy_problem($me);
 $canPay = can_pay_online();
 $history = my_memberships($user['user_id']);
@@ -39,6 +42,7 @@ require __DIR__ . '/../components/header.php';
                 <p class="muted">For borrowers who are not LRN employees. Reading inside is always free.</p>
             </div>
         </section>
+        <?php done_message(); ?>
 
         <section class="card member-status<?= $end === null ? ' none' : '' ?>">
             <span class="disc big"><?= icon($end === null ? 'card' : 'check') ?></span>
@@ -72,9 +76,29 @@ require __DIR__ . '/../components/header.php';
                 <h2>Unfinished payment</h2>
                 <p>You have an unfinished payment: <?= e($pending['plan_name']) ?>, <?= e(format_money($pending['amount'])) ?>.</p>
                 <p><a class="button" href="<?= e(url('pages/payment_result.php?id=' . $pending['public_id'])) ?>">Finish or cancel it</a></p>
+            <?php elseif ($chosen !== null): ?>
+                <h2>Waiting for payment at the desk</h2>
+                <div class="chosen-plan-card">
+                    <div>
+                        <p class="eyebrow">You chose</p>
+                        <h3><?= e($chosen['name']) ?>, <?= e(format_money($chosen['price'])) ?></h3>
+                        <p class="muted">On <?= e(format_date($chosen['created_at'])) ?>. It starts the moment you pay<?= $end === null ? '' : ', right after your current one ends' ?>.</p>
+                    </div>
+                    <form method="post" data-api="<?= e(url('api/membership.php')) ?>" data-confirm="Cancel this plan? Nothing was paid, so nothing is refunded." data-confirm-yes="Cancel the plan" data-confirm-danger>
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="cancel">
+                        <button class="plain" type="submit">Cancel the plan</button>
+                    </form>
+                </div>
+                <ol class="mini-steps">
+                    <li><strong>Come to the library desk</strong> during opening hours: <?= e(setting('opening_hours')) ?>.</li>
+                    <li><strong>Show your card and an ID with your photo.</strong> Your card number is <?= e(card_number($me['public_id'])) ?>.</li>
+                    <li><strong>Pay <?= e(format_money($chosen['price'])) ?> in cash.</strong> You get a receipt, and you can borrow right away.</li>
+                </ol>
+                <div class="actions"><a class="button light" href="<?= e(url('pages/my_card.php')) ?>"><?= icon('card') ?>Show my card</a></div>
             <?php elseif ($problem !== null): ?>
                 <h2>Plans</h2>
-                <p class="note-box"><?= icon('alert') ?><span><?= e($problem === 'They must settle the lost book first.' ? 'Settle the lost book at the desk first.' : $problem) ?></span></p>
+                <p class="note-box"><?= icon('alert') ?><span><?= e($problem === 'They must settle the lost book first.' ? 'Settle the lost book at the desk first.' : str_replace('The membership runs', 'Your membership runs', $problem)) ?></span></p>
             <?php else: ?>
                 <h2><?= $end === null ? 'Plans' : 'Renew: it starts when this one ends' ?></h2>
                 <div class="plans">
@@ -85,6 +109,14 @@ require __DIR__ . '/../components/header.php';
                             <h3><?= e($plan['name']) ?></h3>
                             <p class="price"><?= e(format_money($plan['price'])) ?></p>
                             <p class="muted"><?= e($plan['months'] === 1 ? 'For one month.' : 'About ' . format_money(round($perMonth, 2)) . " a month for {$plan['months']} months.") ?></p>
+                            <form method="post" data-api="<?= e(url('api/membership.php')) ?>"
+                                  data-confirm="Choose <?= e(strtolower($plan['name'])) ?> for <?= e(format_money($plan['price'])) ?>? You pay in cash at the desk, and it starts when you pay." data-confirm-yes="Choose this plan">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="choose">
+                                <input type="hidden" name="plan" value="<?= e($plan['plan_id']) ?>">
+                                <input type="hidden" name="price" value="<?= e($plan['price']) ?>">
+                                <button class="wide<?= $canPay ? ' plain' : '' ?>" type="submit">Choose, pay at the desk</button>
+                            </form>
                             <?php if ($canPay): ?>
                                 <form method="post" data-api="<?= e(url('api/online_payment.php')) ?>"
                                       data-confirm="You go to PayMongo's page to pay <?= e(format_money($plan['price'])) ?> for <?= e(strtolower($plan['name'])) ?>. This is test mode: no real money." data-confirm-yes="Go to payment">
@@ -98,7 +130,7 @@ require __DIR__ . '/../components/header.php';
                         </article>
                     <?php endforeach; ?>
                 </div>
-                <p class="hint"><?= $canPay ? 'You pay on PayMongo\'s page. This is test mode: no real money. You can also pay in cash at the desk.' : 'Pay in cash at the desk.' ?></p>
+                <p class="hint"><?= $canPay ? 'Pay online on PayMongo\'s page (test mode: no real money), or choose a plan and pay in cash at the desk.' : 'Choose a plan here, then pay in cash at the desk. It starts when you pay.' ?></p>
             <?php endif; ?>
         </section>
 
@@ -113,7 +145,7 @@ require __DIR__ . '/../components/header.php';
                             <td data-label="Plan"><strong><?= e($row['name']) ?></strong></td>
                             <td data-label="From"><?= e(format_date($row['starts_at'])) ?></td>
                             <td data-label="Until"><?= e(format_date($row['ends_at'])) ?></td>
-                            <td data-label="Status"><span class="badge <?= e($statusBadge($row['status'])) ?>"><?= e(label_of($row['status'])) ?></span></td>
+                            <td data-label="Status"><span class="badge <?= e($statusBadge($row['status'])) ?>"><?= $row['status'] === 'PENDING' && $row['payment'] === null ? 'Pay at the desk' : e(label_of($row['status'])) ?></span></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>

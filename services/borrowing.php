@@ -9,6 +9,12 @@ const ACTIVE_LOANS = "('REQUESTED','ON_HOLD','BORROWED')";
 const RETURN_CONDITIONS = ['OK' => 'Fine', 'DAMAGED' => 'Damaged, can be repaired', 'UNUSABLE' => 'Damaged, unusable'];
 const MAX_SCANS = 50;
 
+/** Copy ids sent by the screen, e.g. copies[]=5. */
+function sent_copies(mixed $value): array
+{
+    return is_array($value) ? array_values(array_filter(array_map('record_id', $value))) : [];
+}
+
 // ---------------------------------------------------------------------------
 // Reading
 // ---------------------------------------------------------------------------

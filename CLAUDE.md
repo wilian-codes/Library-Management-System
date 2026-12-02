@@ -85,7 +85,7 @@ There is **no return box**. Borrowed books are only accepted at the desk, by a p
 ### How the principles apply here
 
 - **YAGNI**: no waitlist, no return box, no claims process, no fines for employees, no PayMongo webhook on localhost, no self-checkout, no camera scanning.
-- **KISS**: one open borrowing per member. A copy has one `status` (what is happening to it) and one `place` (where it is). Call numbers instead of colours. Plain PHP pages, no framework.
+- **KISS**: one open borrowing per member. A copy has one `status` (what is happening to it) and one `place` (where it is). Call numbers find a book; a category colour only helps the eye. Plain PHP pages, no framework.
 - **DRY**: one shared `audit_log()` helper, one shared `can_borrow()` rule check used by the desk and requests, one shared `is_own_account()` check, one shared call number helper, and shared UI components (header, sidebar, table, modal, pagination).
 - **SoC**: pages only show UI, `api/` only handles requests and returns JSON, `connection/` only opens the DB, `auth/` only does login/session/role checks, `services/` holds the rules, `jobs/` holds the nightly script.
 
@@ -147,7 +147,9 @@ index.php     → public landing page
 ### 4.4 CRUD, librarian / admin
 - **Books**: create by ISBN lookup (Google Books fills title, author, cover, description) **or by typing everything in** when the ISBN isn't found or the internet is down. Edit, soft delete, search, pagination.
 - **Copies**: barcode (accession number), call number (assigned automatically), shelf (chosen automatically from the shelf ranges), condition, listed price. **Repaired** and **Withdraw** (with a reason) buttons.
-- **Categories** (with their code), **authors**, **locations**, **shelves** (each belongs to a category and holds a number range).
+- **Categories** (with their code and a colour the librarian picks), **authors**, **locations**, **shelves** (each belongs to a category and holds a number range).
+- **One page per list**: Books, Categories, Shelves and the other lists open details, changes and archiving in boxes on the same page, never on a page of their own, with a Details button per row (no title links). Shelves are cards showing how full each range is; a shelf's box lists its books. Each has an **Archived** tab with **Restore**, which runs the same checks as saving (a restored shelf can't overlap a range used meanwhile, a restored book can't reuse an ISBN taken meanwhile).
+- **Copies** open in a box on their book's page (`components/copy_box.php`), with Change, Repaired, Found, Mark lost early, Withdraw and Restore.
 - **Employees** (the mock HR list), **departments** and **membership plans**: admin only.
 - Nothing in use can be deleted. A category code can't be one letter away from another, deleted ones included. Shelf ranges can't overlap or leave a copy out. The months of a plan can't change once a membership uses it (its price can, because each payment saves its own amount).
 - Changing a book's category gives its copies new call numbers, so their labels must be reprinted. The screen warns first, and refuses while any copy is on loan, on hold or requested.
@@ -162,10 +164,10 @@ index.php     → public landing page
 - Pickup: scan or type the card number, check their ID, the screen lists their books on hold by call number, scan each one.
 - Return: scan each book in front of the member, check condition, receipt on the spot.
 - Sweep and pull scanning: books brought from the floor are scanned here.
-- Renew, cash payments, the ID fallback (Section 5.9).
+- Renew and the ID fallback (Section 5.9). Cash is taken on **Transactions** ("Take a cash payment": card or search, ID check, then the plans or the lost book to pay); Checkout only shows a note when a membership is missing or chosen.
 - **Nothing is saved until Finish**, and the server checks everything again then, in one transaction.
 - **The right member**: the server remembers whose card or ID was checked, and refuses if the screen shows someone else (e.g. two open tabs).
-- **Hold shelf tab**: scanning a requested book makes it ready for pickup. Scanning one nobody is waiting for moves it to the Just returned shelf. The tab also lists what to clear.
+- **Pickup is part of Checkout** (the tab is "Checkout and pickup"): once the ID matches, a **Ready for pickup** list shows the member's books on the hold shelf in call number order, and ticks each one as it is scanned. Walk-in books can join the same checkout. There is no Hold shelf tab: Approve on the Requests page puts a book on hold.
 - A request reserves a copy already at the hold shelf first, then one on a shelf, then one on the Just returned shelf.
 - Closing a REPLACEMENT (received, paid, found or waived) also closes its HR referral or membership cancellation. HR is told when a referral closes.
 - A membership is sold at the price the librarian saw. If it changed meanwhile, the sale stops.
@@ -190,8 +192,10 @@ index.php     → public landing page
 - List, create, edit and deactivate users. Assign roles. Manage the employee list. Reset passwords. View a member's history. An admin can't change anything on their own account, so there is always at least one admin.
 - **New accounts**: the admin never sets a password. The person gets a link to choose one, which also verifies the email. Staff must be LRN employees.
 - **Changing an email** means it must be verified again, and links sent to the old one stop working. Employees' names come from the employee list.
-- **Delete** is refused with an open borrowing, a running suspension or pause, a strike still in its window, an unsettled replacement or an HR referral. Deactivate is always possible.
-- If someone signed up with another person's employee number, the admin deletes that account, which frees the number for the real employee.
+- Everything is on `pages/users.php`, in boxes: **Add a user**, and per account Change, Activate or Deactivate, Send password reset and Archive. "Full history" opens `pages/user.php` (borrowing, penalties with waivers, payments).
+- **Archive** (a soft delete, `deleted_at`) is refused with an open borrowing, a running suspension or pause, a strike still in its window, an unsettled replacement or an HR referral. Deactivate is always possible.
+- The **Archived** tab lists archived accounts. **Restore** brings one back deactivated, and is refused once it was anonymized or when its email, phone or employee number belongs to another account.
+- If someone signed up with another person's employee number, the admin archives that account, which frees the number for the real employee.
 
 ### 4.11 Settings, admin
 - Every policy number in Section 5 is in `libsys_settings` or `libsys_member_types`, so it can change without code changes. Plans are in `libsys_membership_plans`.
@@ -211,7 +215,7 @@ index.php     → public landing page
 - Reminders from the nightly job carry a `dedupe_key`, so a catch-up run never sends the same one twice.
 
 ### 4.13 Labels and reports, librarian / admin (phase 3)
-- **Labels**: print spine labels with a QR code of the barcode number (the desk scanner reads 2D codes) for chosen copies.
+- **Labels**: by call number range or by a list of copies. Each label: the QR code of the barcode on the left, then the call number, the barcode under it and the title below, with the category colour as a stripe.
 - **Reports**: overdue books, missing and lost books, most used books, loans per month, payments per day.
 
 ---
@@ -242,12 +246,12 @@ to be heard first). Outsiders only pay for memberships, and may pay a lost book'
 
 1. **Request**: the member picks books online. In one database transaction the system reserves a specific available copy of each (copy and loan become REQUESTED). The copy's `place` doesn't change, so staff know where to find it. If the member has an open borrowing, the request adds to it.
 2. **Approval** (shelf assistant or librarian, 8:00, 13:00, 16:00, on the Requests page): three tables by place, in walking order (the shelves, the Just returned shelf, the hold shelf), each with who asked and when. **Approve** when the book is in hand: it goes to the hold shelf (step 3). **Decline** (Not found) after looking on the tables and carts too: that copy becomes MISSING and the request is DECLINED with the reason "Not found on the shelf". A request shows as Completed once its book is returned.
-3. At the desk, scan the books and tap **Done**: the books become ON_HOLD, place HOLD_SHELF, `pickup_by` is set to 3 days later, and the member gets "Ready at the desk until <date>". If a request was cancelled in the meantime, the screen says "Put on the Just returned shelf".
+3. Approve does it at once: the book becomes ON_HOLD, place HOLD_SHELF, `pickup_by` is set to 3 days later, and the member gets "Ready at the desk until <date>". There is no second scan at the desk.
 4. The librarian keeps them on the **hold shelf** behind the desk, sorted by call number. Only staff touch held books.
-5. **Pickup**: the member shows their card and ID, the screen lists their books by call number, the librarian takes them from the hold shelf and scans each one. The rule checks run again. The first checkout of a borrowing sets its due date. Receipt right away.
+5. **Pickup** (Desk, Checkout and pickup): the member shows their card and ID, the screen lists their books by call number under Ready for pickup, the librarian takes them from the hold shelf and scans each one. The rule checks run again. The first checkout of a borrowing sets its due date. Receipt right away.
 6. **Cancel**: the member can cancel a request before pickup, with no warning.
 7. **Expired**: after the pickup date the nightly job expires the request and sends a missed-pickup warning.
-8. **Clearing the hold shelf**: an expired or cancelled book becomes AVAILABLE but keeps place HOLD_SHELF, so it is never lost track of. Each morning the dashboard lists every book on the hold shelf that nobody is waiting for. The librarian scans them onto the Just returned shelf.
+8. **Clearing the hold shelf**: an expired or cancelled book becomes AVAILABLE but keeps place HOLD_SHELF, so it is never lost track of. Each morning the dashboard counts them, and the **Hold shelf** tab of the Requests page lists them. The librarian takes each one to the Just returned shelf and presses **Moved** (or **Move all**). Only copies still AVAILABLE there move, so one requested again meanwhile stays.
 9. **Missed pickups**: counted per **pickup**, not per book. Books that were ready together share one `pickup_by`, so missing all of them is one miss. The 1st and 2nd within 90 days are warnings ("1 of 3"). The 3rd pauses online requests for 30 days, and **counting starts over**. Desk borrowing still works. Missed pickups are **not** strikes.
 10. **Membership ends** while a request waits: the request is cancelled automatically, with no warning, and the member gets "Renew to request again". Not if another paid membership follows it.
 11. **Borrowing becomes overdue, or a penalty starts that blocks borrowing**, while a request waits: the request is cancelled automatically, with no warning, and the copy goes back for others. (The member couldn't pick it up anyway.)
@@ -396,9 +400,10 @@ penalty and the hold moves to a new borrowing. She picks it up on Dec 16, and it
 - A payment becomes FAILED only after PayMongo expired the page. While PayMongo is still processing, it stays PENDING. The API used is `/v1` (create, retrieve, expire).
 - Online payment is for memberships. A lost book is paid in cash at the desk.
 - `online_payments_enabled` turns new online payments off. Pending ones are still checked.
-- **At the desk**: cash, recorded by the librarian (CASH, PAID). A wrong entry is **voided with a reason**, never edited or deleted.
+- **At the desk**: cash, recorded by the librarian on Transactions (CASH, PAID). A wrong entry is **voided with a reason**, never edited or deleted.
+- **Choose online, pay at the desk** (the way to get a membership while PayMongo isn't set up): on Membership the member picks a plan. It is saved as a PENDING membership with **no payment row** (a cash row always needs the staff member who took the money). The desk's member panel shows it and puts "Received: 1 year, ₱500" first; paying it starts that membership. Paying another plan drops the choice. The member can cancel it before paying. One choice at a time, and not while an online payment waits.
 - **Voids** are for cash entries only, done by a **different staff member** than the one who recorded it, and never on their own account. What it paid for is undone: the membership becomes CANCELLED (its waiting requests too), or the REPLACEMENT becomes ACTIVE again.
-- Renewing early: the new period is a new membership that starts when the current one ends. Reminder 7 days before the end, only if no other paid membership follows.
+- Renewing early: allowed only in the last `membership_renew_days` (30) of a paid membership, so nobody buys a second one by mistake. The new period is a new membership that starts when the current one ends. Reminder 7 days before the end, only if no other paid membership follows.
 - When a membership ends **and no other paid one follows**: waiting requests are cancelled, books already out stay due on their date, and the member can still read inside.
 
 ### 5.12 Codes and labels
@@ -561,14 +566,14 @@ Saves `last_job_run_at` and catches up on everything since then if the PC was of
 8. Anonymize accounts closed (`deleted_at`) longer than `account_retention_months` ago.
 
 ### Settings keys
-40 keys. Their labels, limits and starting values are in `database/001_create_tables.sql`.
+41 keys. Their labels, limits and starting values are in `database/001_create_tables.sql` (and `003_category_colours_and_renew_window.sql`).
 - **General**: `library_name`, `opening_hours`, `contact_email` (mock), `contact_phone` (mock), `library_rules`, `hr_email` (mock), `email_enabled` (on)
 - **Requests**: `online_requests_enabled` (on), `pickup_days` (3), `missed_pickup_limit` (3), `missed_pickup_window_days` (90), `request_pause_days` (30)
 - **Reminders**: `due_reminder_days` (2), `membership_reminder_days` (7)
 - **Penalties**: `grace_days` (0), `max_suspension_days` (30), `strike_limit` (3), `strike_window_days` (180), `strike_suspension_days` (90)
 - **Lost books**: `lost_after_overdue_days` (30), `lost_counts_as_days` (30), `replacement_days` (30), `allow_lost_book_payment` (on), `missing_to_lost_days` (30), `missing_check_limit` (2)
 - **Floor work**: `reshelve_alert_count` (30), `reshelve_skip_limit` (2)
-- **Payments**: `online_payments_enabled` (on), `payment_pending_hours` (24)
+- **Payments**: `online_payments_enabled` (on), `payment_pending_hours` (24), `membership_renew_days` (30)
 - **Security**: `login_max_failures` (5), `login_lock_minutes` (15), `password_min_length` (8), `session_timeout_minutes` (30), `verify_link_hours` (24), `reset_link_minutes` (30). (`qr_valid_minutes` was removed by `database/002_remove_card_code_minutes.sql`.)
 - **Privacy**: `privacy_notice`, `privacy_notice_version` (1.0), `account_retention_months` (12)
 - **System** (not editable): `last_job_run_at`
@@ -672,7 +677,7 @@ We do **not** use real LRN data, so all data is mock. `php database/seed_mock_da
 
 Resignation / exit clearance, closed days (the library is open every day), handling real money beyond recording payments,
 minimum age, deposits, a waitlist, "Can't find it" requests, a claims-returned process, a return box, inside-only or
-employees-only books, colour codes, self-checkout on the member's phone, PayMongo webhooks on localhost, numbered hold
+employees-only books, colour codes in place of call numbers, self-checkout on the member's phone, PayMongo webhooks on localhost, numbered hold
 slots, a one-time ID check for outsiders, a waiting period before borrowing the same book again, phone camera scanning,
 real hosting, real company databases.
 
@@ -697,6 +702,7 @@ real hosting, real company databases.
 - Icons are our own (`icon()`). Styles and scripts are linked with `asset()`. Company images are in `assets/brand/` (git-ignored), and pages must work without them (`brand_image()`).
 - Never `alert()` or `confirm()`. `scripts/ui.js` (on every page) gives `askFirst()` (a question box) and `toast()`, shows field checks under each field, and turns `?done=` messages into toasts. Forms ask first with `data-confirm`, `data-confirm-yes` and `data-confirm-danger`. Boxes on a page are `<dialog class="sheet">`, opened with `command="show-modal" commandfor="..." data-open="..."`.
 - **Every table has search, filtering, sorting and pages.** Long lists are paged by the server: `page_of()` with `sort_order()` in the service, `sort_header()` for the headings and `pagination()` under it, and the table gets `data-server`. A table the server sends whole gets `class="data-table"` and `ui.js` adds search, sorting and pages; mark a column `data-filter` for a filter box, a table `data-plain` to skip it. Give each cell a `data-label` so the table turns into cards on phones.
+- Category colours are a fixed set (`CATEGORY_COLORS`, checked by the database too) shown with `color_dot()` and the `.swatch-<name>` classes, because inline styles are blocked. Form fields take an optional id, so the same form can sit in several boxes on one page.
 - Book covers are uploaded on the book page (`services/covers.php`, JPEG, PNG or WebP up to 2 MB, checked by content) into `assets/covers/` (git-ignored); `book_cover()` shows the picture, or draws one. Authors have no page of their own: they are typed on the book form.
 - Staff have no top bar: the side menu (`components/sidebar.php`) holds everything, by role: Library work, Collection, Administration (admin only) and Customer (staff borrow like members). There is no Penalties, Reports, Locations or Pull run page anymore: reports are on the dashboard, replacements and lost-book cash are settled in the desk's member panel, waivers on the admin's user page, requests on `pages/requests.php`.
 - Prefer buttons over links: Back buttons (`data-back`), action buttons. Plain links are for things like "Create an account" or "Forgot password?".

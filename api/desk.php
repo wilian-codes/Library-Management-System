@@ -11,8 +11,8 @@ $text = mb_strtoupper(clean_text($_POST['text'] ?? ''));
 /** Errors are 422, so the screen can tell them apart. */
 $answer = fn(array $result): never => send_json($result, isset($result['error']) ? 422 : 200);
 
-// A shelf assistant covers pull runs, returns, and checkouts for other staff.
-if ($staff['role'] === 'SHELF_ASSISTANT' && !in_array($action, ['card', 'open', 'scan_checkout', 'checkout', 'scan_return', 'return', 'scan_hold', 'hold', 'scan_sweep', 'sweep'], true)) {
+// A shelf assistant covers returns and sweeps, and checkouts for other staff.
+if ($staff['role'] === 'SHELF_ASSISTANT' && !in_array($action, ['card', 'open', 'scan_checkout', 'checkout', 'scan_return', 'return', 'scan_sweep', 'sweep'], true)) {
     fail(403, 'A librarian must do this.');
 }
 
@@ -45,7 +45,7 @@ if ($action === 'open') {
         check_identity($staff, $member['user_id']);
         $member = load_member('u.user_id', $member['user_id']);
     }
-    $answer(['member' => member_panel($staff, $member)]);
+    $answer(['member' => ($_POST['for'] ?? '') === 'payment' ? payment_panel($staff, $member) : member_panel($staff, $member)]);
 }
 
 // ---- Returns need no member ----
@@ -53,14 +53,6 @@ $copies = sent_copies($_POST['copies'] ?? null);
 
 if ($action === 'scan_return') {
     $answer(scan_for_return($staff, $text, $copies));
-}
-
-if ($action === 'scan_hold') {
-    $answer(scan_for_hold($text, $copies));
-}
-
-if ($action === 'hold') {
-    $answer(put_on_hold($staff, $copies));
 }
 
 if ($action === 'scan_sweep') {
@@ -105,8 +97,10 @@ if ($member === null) {
 }
 $userId = $member['user_id'];
 
-/** Shows the panel again after a change. */
-$panel = fn(): array => ['member' => member_panel($staff, load_member('u.user_id', $userId))];
+/** Shows the panel again after a change: the payment panel for the Transactions page, the member panel for the desk. */
+$panel = fn(): array => ['member' => ($_POST['for'] ?? '') === 'payment'
+    ? payment_panel($staff, load_member('u.user_id', $userId))
+    : member_panel($staff, load_member('u.user_id', $userId))];
 
 switch ($action) {
     case 'scan_checkout':

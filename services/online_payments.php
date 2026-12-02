@@ -43,6 +43,9 @@ function start_online_payment(int $userId, int $planId, string $shownPrice): arr
     $payment = in_transaction(function () use ($userId, $planId, $shownPrice): array {
         $member = load_member('u.user_id', $userId, lock: true);
         $problem = $member === null ? 'This account no longer exists.' : buy_problem($member);
+        if ($problem === null && desk_plan($userId) !== null) {
+            $problem = 'You chose a plan to pay at the desk. Cancel it first to pay online.';
+        }
         $plan = row_of('SELECT plan_id, name, price FROM dbo.libsys_membership_plans WITH (UPDLOCK, HOLDLOCK) WHERE plan_id = ? AND is_active = 1 AND deleted_at IS NULL', [$planId]);
         if ($problem !== null || $plan === null) {
             return ['error' => $problem ?? 'Choose a plan.'];

@@ -31,8 +31,21 @@ function buy_problem(array $member): ?string
         return 'They must settle the lost book first.';
     }
 
+    // A running membership is renewed only in its last days, so nobody pays far ahead by mistake.
+    $paidUntil = membership_paid_until($member['user_id']);
+    $renewFrom = $paidUntil === null ? null : strtotime($paidUntil) - setting_int('membership_renew_days') * 86400;
+    if ($renewFrom !== null && time() < $renewFrom) {
+        return 'The membership runs until ' . format_date($paidUntil) . '. Renewing opens on ' . format_date(date('Y-m-d', $renewFrom)) . '.';
+    }
+
     return count_of("SELECT COUNT(*) FROM dbo.libsys_transactions WHERE user_id = ? AND status = 'PENDING'", [$member['user_id']]) > 0
         ? 'They have an online payment that is not finished.' : null;
+}
+
+/** When the last paid membership ends, if one is running (a waiting renewal included). */
+function membership_paid_until(int $userId): ?string
+{
+    return row_of("SELECT MAX(ends_at) AS ends_at FROM dbo.libsys_memberships WHERE user_id = ? AND status = 'ACTIVE' AND ends_at > GETDATE()", [$userId])['ends_at'];
 }
 
 /**
@@ -73,13 +86,28 @@ function sell_membership(array $staff, int $userId, int $planId, string $shownPr
 
         $start = membership_start($userId);
         $isRenewal = is_renewal($userId);
+        $chosen = desk_plan($userId);
 
-        $membership = row_of(
-            "INSERT INTO dbo.libsys_memberships (user_id, plan_id, starts_at, ends_at, status)
-             OUTPUT INSERTED.membership_id, INSERTED.starts_at, INSERTED.ends_at
-             VALUES (?, ?, CAST(? AS DATETIME2(0)), DATEADD(MONTH, CAST(? AS INT), CAST(? AS DATETIME2(0))), 'ACTIVE')",
-            [$userId, $planId, $start, $plan['months'], $start]
-        );
+        if ($chosen !== null && $chosen['plan_id'] === $planId) {
+            // They chose this plan online: that waiting membership starts now.
+            $membership = row_of(
+                "UPDATE dbo.libsys_memberships SET status = 'ACTIVE', starts_at = CAST(? AS DATETIME2(0)), ends_at = DATEADD(MONTH, CAST(? AS INT), CAST(? AS DATETIME2(0)))
+                 OUTPUT INSERTED.membership_id, INSERTED.starts_at, INSERTED.ends_at
+                 WHERE membership_id = ? AND status = 'PENDING'",
+                [$start, $plan['months'], $start, $chosen['membership_id']]
+            );
+        } else {
+            if ($chosen !== null) {
+                // They paid for another plan than the one they chose: that choice is dropped.
+                db()->prepare("UPDATE dbo.libsys_memberships SET status = 'CANCELLED' WHERE membership_id = ? AND status = 'PENDING'")->execute([$chosen['membership_id']]);
+            }
+            $membership = row_of(
+                "INSERT INTO dbo.libsys_memberships (user_id, plan_id, starts_at, ends_at, status)
+                 OUTPUT INSERTED.membership_id, INSERTED.starts_at, INSERTED.ends_at
+                 VALUES (?, ?, CAST(? AS DATETIME2(0)), DATEADD(MONTH, CAST(? AS INT), CAST(? AS DATETIME2(0))), 'ACTIVE')",
+                [$userId, $planId, $start, $plan['months'], $start]
+            );
+        }
         $paymentId = row_of(
             "INSERT INTO dbo.libsys_transactions (user_id, membership_id, type, amount, method, status, paid_at, recorded_by)
              OUTPUT INSERTED.transaction_id VALUES (?, ?, ?, ?, 'CASH', 'PAID', GETDATE(), ?)",
@@ -234,4 +262,66 @@ function void_payment(array $staff, string $publicId, array $input): array
     email_notifications($messages);
 
     return $errors;
+}
+
+// ---------------------------------------------------------------------------
+// Choosing a plan online and paying at the desk (while there is no online payment)
+// ---------------------------------------------------------------------------
+
+/**
+ * The plan the member chose to pay at the desk: a PENDING membership with no payment yet. Null if none.
+ * (An online payment always has its transaction, so the two never mix.)
+ */
+function desk_plan(int $userId): ?array
+{
+    return row_of(
+        "SELECT TOP 1 m.membership_id, m.created_at, p.plan_id, p.name, p.months, p.price
+         FROM dbo.libsys_memberships AS m
+         JOIN dbo.libsys_membership_plans AS p ON p.plan_id = m.plan_id
+         WHERE m.user_id = ? AND m.status = 'PENDING'
+           AND NOT EXISTS (SELECT 1 FROM dbo.libsys_transactions AS t WHERE t.membership_id = m.membership_id)
+         ORDER BY m.membership_id DESC",
+        [$userId]
+    );
+}
+
+/** The member picks a plan to pay in cash at the desk. Nothing is paid yet. Returns errors. */
+function choose_plan(int $userId, int $planId, string $shownPrice): array
+{
+    return in_transaction(function () use ($userId, $planId, $shownPrice): array {
+        $member = load_member('u.user_id', $userId, lock: true);
+        $problem = $member === null ? 'This account no longer exists.' : buy_problem($member);
+        if ($problem === null && desk_plan($userId) !== null) {
+            $problem = 'You already chose a plan. Pay it at the desk, or cancel it first.';
+        }
+        $plan = row_of('SELECT plan_id, name, price FROM dbo.libsys_membership_plans WHERE plan_id = ? AND is_active = 1 AND deleted_at IS NULL', [$planId]);
+        if ($problem !== null || $plan === null) {
+            return ['' => $problem ?? 'Choose a plan.'];
+        }
+        if ((float) $plan['price'] !== (float) $shownPrice) {
+            return ['' => 'The price just changed. Open this page again.'];
+        }
+
+        $id = row_of("INSERT INTO dbo.libsys_memberships (user_id, plan_id, status) OUTPUT INSERTED.membership_id VALUES (?, ?, 'PENDING')", [$userId, $planId])['membership_id'];
+        audit_log($userId, 'CREATE', 'memberships', $id, null, ['plan' => $plan['name'], 'status' => 'PENDING', 'pay' => 'at the desk']);
+
+        return [];
+    });
+}
+
+/** The member drops the plan they chose. Returns errors. */
+function cancel_desk_plan(int $userId): array
+{
+    return in_transaction(function () use ($userId): array {
+        load_member('u.user_id', $userId, lock: true);
+        $chosen = desk_plan($userId);
+        if ($chosen === null) {
+            return ['' => 'There is no plan waiting for payment.'];
+        }
+
+        db()->prepare("UPDATE dbo.libsys_memberships SET status = 'CANCELLED' WHERE membership_id = ? AND status = 'PENDING'")->execute([$chosen['membership_id']]);
+        audit_log($userId, 'CANCEL', 'memberships', $chosen['membership_id'], ['status' => 'PENDING'], ['status' => 'CANCELLED']);
+
+        return [];
+    });
 }

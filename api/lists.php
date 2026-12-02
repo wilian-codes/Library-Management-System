@@ -1,4 +1,5 @@
 <?php
+// Add, change, archive and restore rows of the simple lists. The answer always goes back to the list page.
 require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/lists.php';
 
@@ -16,6 +17,7 @@ $page = "pages/list.php?list=$name";
 match ($_POST['action'] ?? '') {
     'create' => answer_form(save_item($staff, $list, null, $_POST), "$page&done=created"),
     'update' => answer_form(save_item($staff, $list, $id, $_POST), "$page&done=saved"),
-    'delete' => answer_form(delete_item($staff, $list, $id), "$page&done=deleted"),
+    'delete' => answer_form(delete_item($staff, $list, $id), "$page&done=put_away"),
+    'restore' => answer_form(restore_item($staff, $list, $id), "$page&show=archived&done=back"),
     default => fail(400, 'Unknown action.'),
 };

@@ -1,18 +1,18 @@
 <?php
-// The front desk: checkout (member, then books), returns (any book; those not out count as read inside), and the hold shelf.
+// The front desk: checkout and pickup (member, then books), and returns (any book; those not out count as read inside).
+// Approving a request on the Requests page puts it on the hold shelf; clearing the hold shelf is there too.
 // Nothing is saved until Finalize, and the server checks everything again then.
 require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/desk.php';
 
 $staff = require_role('LIBRARIAN', 'SHELF_ASSISTANT');
-$mode = in_array(query_text('mode'), ['return', 'hold'], true) ? query_text('mode') : 'checkout';
+$mode = query_text('mode') === 'return' ? 'return' : 'checkout';
 $isCheckout = $mode === 'checkout';
 $isLibrarian = $staff['role'] !== 'SHELF_ASSISTANT';
-$tabs = ['checkout' => ['Checkout', 'scan', ''], 'return' => ['Return', 'back', '?mode=return'], 'hold' => ['Hold shelf', 'shelf', '?mode=hold']];
+$tabs = ['checkout' => ['Checkout and pickup', 'scan', ''], 'return' => ['Return', 'back', '?mode=return']];
 $intro = [
-    'checkout' => 'Scan the member\'s card first, then each book. Check the name on the right before you finalize.',
+    'checkout' => 'Scan the member\'s card and check their ID. Books waiting for them on the hold shelf are listed. Then scan each book, the ones they picked up and the ones they took from the shelves.',
     'return' => 'Scan every book handed in. A book that isn\'t out (read inside, or found on a table) goes to the Just returned shelf.',
-    'hold' => 'Scan books for the hold shelf: requested ones wait for pickup, the rest go to the Just returned shelf.',
 ][$mode];
 
 $title = 'Desk';
@@ -79,9 +79,19 @@ require __DIR__ . '/../components/header.php';
                     <?php endif; ?>
                 </section>
 
+                <?php if ($isCheckout): ?>
+                    <section class="card pickup-card" id="pickup" hidden>
+                        <div class="section-head">
+                            <h2><span class="disc small"><?= icon('clock') ?></span>Ready for pickup <span class="count-pill" id="pickup_count">0</span></h2>
+                            <p class="muted-small">Take these from the hold shelf, in this order, then scan each one.</p>
+                        </div>
+                        <ul class="lines pickup-list" id="pickup_list"></ul>
+                    </section>
+                <?php endif; ?>
+
                 <section class="card" id="basket">
                     <div class="section-head">
-                        <h2><?= e(['checkout' => 'Books to check out', 'return' => 'Books handed in', 'hold' => 'Books for the hold shelf'][$mode]) ?> <span class="count-pill" id="basket_count">0</span></h2>
+                        <h2><?= e($isCheckout ? 'Books to check out' : 'Books handed in') ?> <span class="count-pill" id="basket_count">0</span></h2>
                     </div>
                     <table class="data-table" data-plain>
                         <thead><tr><th>Book</th><th>What happens</th><?php if ($mode === 'return'): ?><th>Condition</th><?php endif; ?><th><span class="unseen">Remove</span></th></tr></thead>
@@ -94,25 +104,6 @@ require __DIR__ . '/../components/header.php';
                     </div>
                 </section>
 
-                <?php if ($mode === 'hold'): ?>
-                    <?php $toClear = hold_shelf_to_clear(); ?>
-                    <section class="card">
-                        <h2>Clear from the hold shelf <span class="count-pill"><?= e(count($toClear)) ?></span></h2>
-                        <?php if (!$toClear): ?>
-                            <p class="muted">Nothing to clear.</p>
-                        <?php else: ?>
-                            <p class="muted">Nobody is waiting for these. Scan them above to move them to the Just returned shelf.</p>
-                            <table class="data-table">
-                                <thead><tr><th>Call number</th><th>Title</th></tr></thead>
-                                <tbody>
-                                <?php foreach ($toClear as $row): ?>
-                                    <tr><td data-label="Call number"><span class="call"><?= e($row['call_no']) ?></span></td><td data-label="Title"><?= e($row['title']) ?></td></tr>
-                                <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        <?php endif; ?>
-                    </section>
-                <?php endif; ?>
             </div>
 
             <?php if ($isCheckout): ?>

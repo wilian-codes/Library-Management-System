@@ -47,6 +47,7 @@ function member_panel(array $staff, array $member): array
     $problems = borrow_problems($member, []);
     $deskProblem = desk_problem($staff, $member);
     $isLibrarian = $staff['role'] !== 'SHELF_ASSISTANT';
+    $chosen = $member['needs_membership'] ? desk_plan($member['user_id']) : null;   // a plan they chose online, to pay here
 
     return [
         'id' => $member['public_id'],
@@ -59,18 +60,50 @@ function member_panel(array $staff, array $member): array
             'text' => "{$loan['title']} ({$loan['call_no']})",
             'status' => $loan['status'] === 'BORROWED' ? 'Due ' . format_date($session['due_at']) : label_of($loan['status']),
         ], counted_loans($member['user_id'])),
+        // Their requests waiting on the hold shelf, in shelf order, so the librarian can pull them in one pass.
+        'ready' => array_map(fn(array $book): array => [
+            'id' => $book['copy_id'], 'call' => $book['call_no'], 'title' => $book['title'], 'until' => 'Until ' . format_date($book['pickup_by']),
+        ], ready_for_pickup($member['user_id'])),
         'penalties' => penalty_panel($staff, $member, $isLibrarian && !is_own_account($staff, $member['user_id'])),
         'can_renew' => $isLibrarian && $deskProblem === null && renew_problem($member) === null,
-        'plans' => $isLibrarian && $deskProblem === null && buy_problem($member) === null
-            ? array_map(fn(array $plan): array => ['id' => $plan['plan_id'], 'price' => $plan['price'], 'text' => "{$plan['name']}, " . format_money($plan['price'])], active_plans())
-            : [],
+        // Payments are taken on the Transactions page. The desk only says that one is waiting.
+        'pay_note' => $chosen !== null
+            ? "They chose {$chosen['name']}, " . format_money($chosen['price']) . '. Take the payment under Transactions.'
+            : ($member['needs_membership'] && !has_active_membership($member['user_id']) ? 'No active membership. Sell one under Transactions.' : null),
     ];
 }
 
-/** Copy ids sent by the screen, e.g. copies[]=5. */
-function sent_copies(mixed $value): array
+/**
+ * What the Transactions page shows after the ID check: the membership, the plans to sell (a plan chosen
+ * online first), and lost books that may be paid for. Empty lists when there is nothing to take.
+ */
+function payment_panel(array $staff, array $member): array
 {
-    return is_array($value) ? array_values(array_filter(array_map('record_id', $value))) : [];
+    $deskProblem = desk_problem($staff, $member);
+    $buyProblem = $member['needs_membership'] ? buy_problem($member) : null;
+    $chosen = $member['needs_membership'] ? desk_plan($member['user_id']) : null;
+    $paidUntil = $member['needs_membership'] ? membership_paid_until($member['user_id']) : null;
+    $isLibrarian = $staff['role'] !== 'SHELF_ASSISTANT';   // only a librarian takes money
+    $canSell = $isLibrarian && $deskProblem === null && $member['needs_membership'] && $buyProblem === null;
+
+    $plans = $canSell ? array_map(fn(array $plan): array => [
+        'id' => $plan['plan_id'], 'price' => $plan['price'], 'text' => "{$plan['name']}, " . format_money($plan['price']),
+        'chosen' => $chosen !== null && $chosen['plan_id'] === $plan['plan_id'],
+    ], active_plans()) : [];
+    usort($plans, fn(array $a, array $b): int => $b['chosen'] <=> $a['chosen']);   // the plan they chose comes first
+
+    return [
+        'id' => $member['public_id'],
+        'name' => "{$member['first_name']} {$member['last_name']}",
+        'card' => card_number($member['public_id']),
+        'type' => $member['employee_no'] === null ? label_of($member['member_type']) : "Employee {$member['employee_no']}",
+        'membership' => !$member['needs_membership'] ? 'Employees need no membership.'
+            : ($paidUntil === null ? 'No active membership.' : 'Membership paid until ' . format_date($paidUntil) . '.'),
+        'problems' => array_values(array_filter([$deskProblem, $member['needs_membership'] ? $buyProblem : null])),
+        'chosen' => $chosen === null ? null : "Chose {$chosen['name']}, " . format_money($chosen['price']) . ' online on ' . format_date($chosen['created_at']) . ', to pay here.',
+        'plans' => $plans,
+        'lost' => array_values(array_filter(penalty_panel($staff, $member, $isLibrarian && $deskProblem === null), fn(array $row): bool => $row['pay'] !== null)),
+    ];
 }
 
 /** One scan at checkout. Returns ['error'] or ['item']. */
@@ -85,31 +118,16 @@ function scan_for_checkout(array $member, string $text, array $basket): array
     }
 
     $plan = plan_checkout($member, [...$basket, $copy['copy_id']]);
+    $isTheirs = in_array($copy['status'], ['REQUESTED', 'ON_HOLD'], true) && (active_loan($copy['copy_id'])['user_id'] ?? null) === $member['user_id'];
 
     return $plan['problems']
         ? ['error' => implode(' ', $plan['problems'])]
-        : ['item' => ['id' => $copy['copy_id'], 'text' => "{$copy['title']} ({$copy['call_no']})", 'typed' => false]];
-}
-
-/** One scan at the hold shelf. Returns ['error'] or ['item']. */
-function scan_for_hold(string $text, array $basket): array
-{
-    $copy = find_scanned_copy($text);
-    if ($copy === null) {
-        return ['error' => 'No book has this barcode or call number.'];
-    }
-    if (in_array($copy['copy_id'], $basket, true)) {
-        return ['error' => 'Already scanned.'];
-    }
-
-    $scan = hold_scan($copy);
-
-    return isset($scan['refuse']) ? ['error' => "{$copy['call_no']}: {$scan['refuse']}"] : ['item' => [
-        'id' => $copy['copy_id'],
-        'text' => "{$copy['title']} ({$copy['call_no']})",
-        'detail' => $scan['to'] === 'HOLD_SHELF' ? 'Requested: hold shelf' : 'Nobody is waiting: Just returned shelf',
-        'typed' => false,
-    ]];
+        : ['item' => [
+            'id' => $copy['copy_id'],
+            'text' => "{$copy['title']} ({$copy['call_no']})",
+            'detail' => $isTheirs ? 'Pickup: their request' : 'Checkout',
+            'typed' => false,
+        ]];
 }
 
 /** One scan in a sweep. Returns ['error'] or ['item']. */

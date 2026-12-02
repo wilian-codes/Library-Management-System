@@ -10,7 +10,7 @@ const MAX_LABELS = 200;
 function labels_by_range(int $categoryId, int $from, int $to): array
 {
     return rows_of(
-        'SELECT TOP ' . MAX_LABELS . ' c.call_no, c.copy_no, c.accession_no, g.code, b.title
+        'SELECT TOP ' . MAX_LABELS . ' c.call_no, c.copy_no, c.accession_no, g.code, g.color, b.title
          FROM dbo.libsys_book_copies AS c
          JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
          JOIN dbo.libsys_categories AS g ON g.category_id = b.category_id
@@ -31,7 +31,7 @@ function labels_by_list(string $text): array
     $marks = implode(', ', array_fill(0, count($names), '?'));
 
     return rows_of(
-        "SELECT c.call_no, c.copy_no, c.accession_no, g.code, b.title
+        "SELECT c.call_no, c.copy_no, c.accession_no, g.code, g.color, b.title
          FROM dbo.libsys_book_copies AS c
          JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
          JOIN dbo.libsys_categories AS g ON g.category_id = b.category_id

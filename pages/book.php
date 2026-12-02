@@ -1,5 +1,6 @@
 <?php
 // Adds a book, or changes one when ?id=... is given: its details, cover picture, copies and labels.
+// Each copy opens in a box on this page (Details): repair, found, change, withdraw and restore.
 require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/copies.php';
 require __DIR__ . '/../components/field.php';
@@ -133,11 +134,11 @@ require __DIR__ . '/../components/header.php';
                     <div class="empty"><span class="disc"><?= icon('tag') ?></span><p>No copies yet. Add them above.</p></div>
                 <?php else: ?>
                     <table class="data-table rows-open">
-                        <thead><tr><th>Call number</th><th>Barcode</th><th>Shelf</th><th data-filter>Condition</th><th data-filter>Status</th><th data-filter>Place</th></tr></thead>
+                        <thead><tr><th>Call number</th><th>Barcode</th><th>Shelf</th><th data-filter>Condition</th><th data-filter>Status</th><th data-filter>Place</th><th data-nosort><span class="unseen">Details</span></th></tr></thead>
                         <tbody>
                         <?php foreach ($copies as $row): ?>
                             <tr<?= $row['deleted_at'] === null ? '' : ' class="withdrawn"' ?>>
-                                <td data-label="Call number"><a class="call" href="<?= e(url("pages/copy.php?id={$row['copy_id']}")) ?>"><?= e($row['call_no']) ?></a></td>
+                                <td data-label="Call number"><span class="call"><?= e($row['call_no']) ?></span></td>
                                 <td data-label="Barcode"><?= e($row['accession_no']) ?></td>
                                 <?php if ($row['deleted_at'] === null): ?>
                                     <td data-label="Shelf"><?= e($row['shelf']) ?></td>
@@ -150,6 +151,7 @@ require __DIR__ . '/../components/header.php';
                                     <td data-label="Status"><span class="badge">Withdrawn</span></td>
                                     <td data-label="Place"><?= e($row['withdraw_reason']) ?></td>
                                 <?php endif; ?>
+                                <td><button class="small-button" type="button" command="show-modal" commandfor="copy_<?= e($row['copy_id']) ?>" data-open="copy_<?= e($row['copy_id']) ?>">Details</button></td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
@@ -157,15 +159,19 @@ require __DIR__ . '/../components/header.php';
                 <?php endif; ?>
             </section>
 
-            <form class="card danger-zone" method="post" data-api="<?= e(url('api/books.php')) ?>" data-confirm="Delete this book? It disappears from the catalog." data-confirm-yes="Delete" data-confirm-danger>
+            <?php foreach ($copies as $copy): ?>
+                <?php require __DIR__ . '/../components/copy_box.php'; ?>
+            <?php endforeach; ?>
+
+            <form class="card danger-zone" method="post" data-api="<?= e(url('api/books.php')) ?>" data-confirm="Archive this book? It disappears from the catalog, and can be restored from the Archived tab." data-confirm-yes="Archive" data-confirm-danger>
                 <div>
-                    <h2>Delete the book</h2>
+                    <h2>Archive the book</h2>
                     <p class="muted">Only possible when every copy is withdrawn.</p>
                 </div>
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="delete">
                 <input type="hidden" name="id" value="<?= e($book['book_id']) ?>">
-                <button class="danger" type="submit">Delete the book</button>
+                <button class="danger" type="submit">Archive the book</button>
             </form>
         <?php endif; ?>
     </main>

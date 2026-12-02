@@ -1,6 +1,7 @@
 <?php
 // Online requests. Staff walk the shelves with this page: Approve when the book is found (it goes to the
 // hold shelf and the member is told), Decline when it isn't (the copy is marked missing). Replaces the pull run.
+// The Hold shelf tab lists what waits for pickup (picked up under Desk, Checkout) and what nobody waits for anymore.
 require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/requests.php';
 require __DIR__ . '/../services/dashboard.php';
@@ -14,6 +15,7 @@ unset($_SESSION['requests_note']);
 
 $toApprove = requests_to_approve();
 $ready = requests_ready();
+$toClear = hold_shelf_to_clear();   // cancelled or missed pickups, still behind the desk
 $places = [
     'SHELF' => ['On the shelves', 'shelf', 'Take it from its shelf.'],
     'JUST_RETURNED' => ['On the Just returned shelf', 'back', 'Look in its code section by the desk.'],
@@ -50,7 +52,7 @@ require __DIR__ . '/../components/header.php';
 
         <nav class="tabs" aria-label="Requests">
             <a href="<?= e(url('pages/requests.php')) ?>"<?= $show === 'approve' ? ' aria-current="page"' : '' ?>>To approve <span class="count-pill"><?= e(count($toApprove)) ?></span></a>
-            <a href="<?= e(url('pages/requests.php?show=ready')) ?>"<?= $show === 'ready' ? ' aria-current="page"' : '' ?>>Ready for pickup <span class="count-pill"><?= e(count($ready)) ?></span></a>
+            <a href="<?= e(url('pages/requests.php?show=ready')) ?>"<?= $show === 'ready' ? ' aria-current="page"' : '' ?>>Hold shelf <span class="count-pill"><?= e(count($ready) + count($toClear)) ?></span></a>
             <a href="<?= e(url('pages/requests.php?show=all')) ?>"<?= $show === 'all' ? ' aria-current="page"' : '' ?>>All requests</a>
         </nav>
 
@@ -117,7 +119,47 @@ require __DIR__ . '/../components/header.php';
                         <?php endforeach; ?>
                         </tbody>
                     </table>
-                    <p class="hint">They pick up at the desk: scan their card under Checkout, then each book.</p>
+                    <p class="hint">They pick up at the desk: scan their card under Checkout and pickup, check their ID, then scan each book.</p>
+                <?php endif; ?>
+            </section>
+
+            <section class="card">
+                <div class="section-head">
+                    <h2>Nobody is waiting for these <span class="count-pill"><?= e(count($toClear)) ?></span></h2>
+                    <?php if ($toClear): ?>
+                        <form method="post" data-api="<?= e(url('api/approvals.php')) ?>" data-confirm="Move all <?= e(count($toClear)) ?> to the Just returned shelf? Take them from the hold shelf first." data-confirm-yes="Move them">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="clear">
+                            <?php foreach ($toClear as $row): ?>
+                                <input type="hidden" name="copies[]" value="<?= e($row['copy_id']) ?>">
+                            <?php endforeach; ?>
+                            <button class="small-button" type="submit"><?= icon('back') ?>Move all to Just returned</button>
+                        </form>
+                    <?php endif; ?>
+                </div>
+                <?php if (!$toClear): ?>
+                    <div class="empty"><span class="disc"><?= icon('check') ?></span><p>Nothing to clear.</p></div>
+                <?php else: ?>
+                    <p class="muted">Cancelled or missed pickups. Take each one from the hold shelf to its section on the Just returned shelf, then press Moved.</p>
+                    <table class="data-table">
+                        <thead><tr><th>Call number</th><th>Title</th><th data-nosort><span class="unseen">Move</span></th></tr></thead>
+                        <tbody>
+                        <?php foreach ($toClear as $row): ?>
+                            <tr>
+                                <td data-label="Call number"><span class="call"><?= e($row['call_no']) ?></span></td>
+                                <td data-label="Title"><?= e($row['title']) ?></td>
+                                <td>
+                                    <form method="post" data-api="<?= e(url('api/approvals.php')) ?>">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="clear">
+                                        <input type="hidden" name="copy" value="<?= e($row['copy_id']) ?>">
+                                        <button class="small-button" type="submit"><?= icon('check') ?>Moved</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
                 <?php endif; ?>
             </section>
 

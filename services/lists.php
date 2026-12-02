@@ -11,19 +11,23 @@ require_once __DIR__ . '/books.php';
  * fields  column => [label, type, ...]. Types: text, textarea, number, money, select, check.
  *         'optional' may be empty, 'fixed' can't change after it was created
  * check   extra rules: (clean values, old row or null) => errors
- * in_use  why a row can't be deleted: (row) => text or null
+ * in_use  why a row can't be archived: (row) => text or null
+ * layout  'cards' shows cards instead of a table (shelves). Every row opens a Details box with its form.
  */
 function list_definitions(): array
 {
     return [
         'categories' => [
             'title' => 'Categories', 'one' => 'category', 'role' => 'LIBRARIAN', 'table' => 'categories', 'id' => 'category_id',
-            'columns' => 'x.category_id, x.code, x.name, (SELECT COUNT(*) FROM dbo.libsys_books AS b WHERE b.category_id = x.category_id AND b.deleted_at IS NULL) AS books',
+            'columns' => 'x.category_id, x.code, x.name, x.description, x.color, x.deleted_at,
+                (SELECT COUNT(*) FROM dbo.libsys_books AS b WHERE b.category_id = x.category_id AND b.deleted_at IS NULL) AS books,
+                (SELECT COUNT(*) FROM dbo.libsys_shelves AS s WHERE s.category_id = x.category_id AND s.deleted_at IS NULL) AS shelves',
             'from' => 'dbo.libsys_categories AS x', 'order' => 'x.code', 'search' => ['x.code', 'x.name'],
-            'show' => ['code' => 'Code', 'name' => 'Name', 'books' => 'Books'],
+            'show' => ['code' => 'Code', 'name' => 'Name', 'color' => 'Colour', 'books' => 'Books', 'shelves' => 'Shelves'],
             'fields' => [
                 'code' => ['Code (3 to 5 letters, can never change)', 'text', 'max' => 5, 'fixed' => true],
                 'name' => ['Name', 'text', 'max' => 100],
+                'color' => ['Colour (on the screens and the labels)', 'color', 'optional' => true],
                 'description' => ['Description', 'textarea', 'max' => 500, 'optional' => true],
             ],
             'check' => 'check_category', 'in_use' => 'category_in_use',
@@ -54,11 +58,13 @@ function list_definitions(): array
         ],
         'shelves' => [
             'title' => 'Shelves', 'one' => 'shelf', 'role' => 'LIBRARIAN', 'table' => 'shelves', 'id' => 'shelf_id',
-            'columns' => "x.shelf_id, x.code, x.name, g.code + ' ' + CAST(x.start_no AS VARCHAR(10)) + N'–' + CAST(x.end_no AS VARCHAR(10)) AS sign, l.name AS location,
+            'columns' => "x.shelf_id, x.code, x.name, x.location_id, x.category_id, x.start_no, x.end_no, x.deleted_at, g.code AS category, g.name AS category_name, g.color,
+                g.code + ' ' + CAST(x.start_no AS VARCHAR(10)) + N'–' + CAST(x.end_no AS VARCHAR(10)) AS sign, l.name AS location,
                 (SELECT COUNT(*) FROM dbo.libsys_book_copies AS c WHERE c.shelf_id = x.shelf_id AND c.deleted_at IS NULL) AS copies",
             'from' => 'dbo.libsys_shelves AS x JOIN dbo.libsys_categories AS g ON g.category_id = x.category_id JOIN dbo.libsys_locations AS l ON l.location_id = x.location_id',
-            'order' => 'g.code, x.start_no', 'search' => ['x.code', 'x.name', 'g.code'],
+            'order' => 'g.code, x.start_no', 'search' => ['x.code', 'x.name', 'g.code', 'g.name'],
             'show' => ['code' => 'Code', 'name' => 'Name', 'sign' => 'Sign', 'copies' => 'Copies'],
+            'layout' => 'cards',
             'fields' => [
                 'code' => ['Shelf code', 'text', 'max' => 20],
                 'name' => ['Name', 'text', 'max' => 100],
@@ -72,7 +78,7 @@ function list_definitions(): array
         ],
         'departments' => [
             'title' => 'Departments', 'one' => 'department', 'role' => 'ADMIN', 'table' => 'departments', 'id' => 'department_id',
-            'columns' => "x.department_id, x.code, x.name, CASE x.is_active WHEN 1 THEN 'Active' ELSE 'Inactive' END AS status, (SELECT COUNT(*) FROM dbo.libsys_employees AS e WHERE e.department_id = x.department_id AND e.deleted_at IS NULL) AS employees",
+            'columns' => "x.department_id, x.code, x.name, x.is_active, x.deleted_at, CASE x.is_active WHEN 1 THEN 'Active' ELSE 'Inactive' END AS status, (SELECT COUNT(*) FROM dbo.libsys_employees AS e WHERE e.department_id = x.department_id AND e.deleted_at IS NULL) AS employees",
             'from' => 'dbo.libsys_departments AS x', 'order' => 'x.name, x.department_id', 'search' => ['x.code', 'x.name'],
             'show' => ['code' => 'Code', 'name' => 'Name', 'status' => 'Status', 'employees' => 'Employees'],
             'fields' => [
@@ -85,7 +91,7 @@ function list_definitions(): array
         ],
         'plans' => [
             'title' => 'Membership plans', 'one' => 'plan', 'role' => 'ADMIN', 'table' => 'membership_plans', 'id' => 'plan_id',
-            'columns' => "x.plan_id, x.name, x.months, x.price, CASE x.is_active WHEN 1 THEN 'Active' ELSE 'Inactive' END AS status",
+            'columns' => "x.plan_id, x.name, x.months, x.price, x.is_active, x.deleted_at, CASE x.is_active WHEN 1 THEN 'Active' ELSE 'Inactive' END AS status",
             'from' => 'dbo.libsys_membership_plans AS x', 'order' => 'x.months, x.plan_id', 'search' => ['x.name'],
             'show' => ['name' => 'Name', 'months' => 'Months', 'price' => 'Price', 'status' => 'Status'],
             'fields' => [
@@ -112,9 +118,10 @@ function list_definition(string $name): ?array
 // Reading
 // ---------------------------------------------------------------------------
 
-function list_items(array $list, string $search, int $page): array
+/** One page of a list. Archived rows are the ones soft deleted. */
+function list_items(array $list, string $search, int $page, bool $isArchived = false): array
 {
-    $where = 'x.deleted_at IS NULL';
+    $where = $isArchived ? 'x.deleted_at IS NOT NULL' : 'x.deleted_at IS NULL';
     $params = [];
 
     if ($search !== '') {
@@ -127,12 +134,36 @@ function list_items(array $list, string $search, int $page): array
     return page_of($list['columns'], "{$list['from']} WHERE $where", sort_order($sorts, $list['order'], $list['order']), $params, $page);
 }
 
-function find_item(array $list, int $id, bool $lock = false): ?array
+function find_item(array $list, int $id, bool $lock = false, bool $isArchived = false): ?array
 {
     $columns = implode(', ', [$list['id'], ...array_keys($list['fields'])]);
     $hint = $lock ? 'WITH (UPDLOCK, HOLDLOCK)' : '';
+    $deleted = $isArchived ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL';
 
-    return row_of("SELECT $columns FROM dbo.libsys_{$list['table']} $hint WHERE {$list['id']} = ? AND deleted_at IS NULL", [$id]);
+    return row_of("SELECT $columns FROM dbo.libsys_{$list['table']} $hint WHERE {$list['id']} = ? AND $deleted", [$id]);
+}
+
+/** The copies on a shelf, in the order they stand. */
+function shelf_copies(int $shelfId): array
+{
+    return rows_of(
+        'SELECT c.copy_id, c.copy_no, c.call_no, c.status, c.place, b.book_id, b.title
+         FROM dbo.libsys_book_copies AS c JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
+         WHERE c.shelf_id = ? AND c.deleted_at IS NULL
+         ORDER BY c.copy_no',
+        [$shelfId]
+    );
+}
+
+/** The shelves of a category, for its Details box. */
+function category_shelves(int $categoryId): array
+{
+    return rows_of(
+        "SELECT s.code, s.name, g.code + ' ' + CAST(s.start_no AS VARCHAR(10)) + N'–' + CAST(s.end_no AS VARCHAR(10)) AS sign
+         FROM dbo.libsys_shelves AS s JOIN dbo.libsys_categories AS g ON g.category_id = s.category_id
+         WHERE s.category_id = ? AND s.deleted_at IS NULL ORDER BY s.start_no",
+        [$categoryId]
+    );
 }
 
 function location_options(): array
@@ -160,6 +191,12 @@ function check_item_form(array $list, array $input, ?array $old): array
         switch ($field[1]) {
             case 'check':
                 $clean[$name] = $text === '1' ? 1 : 0;
+                break;
+            case 'color':
+                $clean[$name] = $text === '' ? null : $text;
+                if ($text !== '' && !in_array($text, CATEGORY_COLORS, true)) {
+                    $errors[$name] = 'Choose one of the colours.';
+                }
                 break;
             case 'number':
                 $clean[$name] = optional_number($input[$name] ?? null, $field['min'], $field['max']);
@@ -256,7 +293,7 @@ function delete_item(array $actor, array $list, int $id): array
 
         $reason = $list['in_use']($row);
         if ($reason !== null) {
-            return ['' => "$reason It can't be deleted."];
+            return ['' => "$reason It can't be archived."];
         }
 
         db()->prepare("UPDATE dbo.libsys_{$list['table']} SET deleted_at = GETDATE(), updated_at = GETDATE() WHERE {$list['id']} = ?")->execute([$id]);
@@ -264,6 +301,35 @@ function delete_item(array $actor, array $list, int $id): array
 
         return [];
     });
+}
+
+/** Brings an archived row back, if its rules still hold (e.g. a shelf range nobody took meanwhile). */
+function restore_item(array $actor, array $list, int $id): array
+{
+    try {
+        return in_transaction(function () use ($actor, $list, $id): array {
+            $row = find_item($list, $id, lock: true, isArchived: true);
+            if ($row === null) {
+                return ['' => "This {$list['one']} is not archived."];
+            }
+
+            // The same rules as a change: the row is compared with the others still in use.
+            $errors = $list['check'](array_intersect_key($row, $list['fields']), $row);
+            if ($errors) {
+                return ['' => 'It can\'t come back: ' . implode(' ', $errors)];
+            }
+
+            db()->prepare("UPDATE dbo.libsys_{$list['table']} SET deleted_at = NULL, updated_at = GETDATE() WHERE {$list['id']} = ?")->execute([$id]);
+            audit_log($actor['user_id'], 'UPDATE', $list['table'], $id, ['archived' => true], ['archived' => false]);
+
+            return [];
+        });
+    } catch (PDOException $error) {
+        if ($error->getCode() === '23000') {
+            return ['' => 'It can\'t come back: one of its values is used again.'];
+        }
+        throw $error;
+    }
 }
 
 // ---------------------------------------------------------------------------

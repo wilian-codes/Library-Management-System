@@ -5,7 +5,8 @@ require __DIR__ . '/../services/copies.php';
 $staff = api_guard('LIBRARIAN');
 $id = record_id($_POST['id'] ?? null);
 $bookId = record_id($_POST['book_id'] ?? null);
-$page = "pages/copy.php?id=$id";
+// Everything about a copy happens in its box on the book page, so the answer goes back there.
+$page = 'pages/book.php?id=' . (find_copy($id)['book_id'] ?? 0);
 
 match ($_POST['action'] ?? '') {
     'add' => answer_form(add_copies($staff, $bookId, $_POST), "pages/book.php?id=$bookId&done=created"),
