@@ -22,6 +22,44 @@ function newest_books(): array
     return array_slice(list_books('', 0, 1, isPublic: true, isNewestFirst: true)['rows'], 0, 10);
 }
 
+/**
+ * Every book that has a copy, for the one-page catalog. The page filters them in the browser.
+ * The library has about a hundred titles, so one list is fine. Call numbers are listed for searching.
+ */
+function all_public_books(): array
+{
+    [$where, $params] = book_filter('', 0, true);
+
+    return rows_of(
+        "SELECT b.book_id, b.category_id, b.title, b.isbn, b.resource_type, b.cover_url, b.published_year, g.code, g.name AS category,
+                CONVERT(CHAR(10), b.created_at, 23) AS added_on,
+                (SELECT STRING_AGG(a.name, ', ') WITHIN GROUP (ORDER BY a.name) FROM dbo.libsys_book_authors AS x JOIN dbo.libsys_authors AS a ON a.author_id = x.author_id WHERE x.book_id = b.book_id) AS authors,
+                (SELECT STRING_AGG(c.call_no, ' ') FROM dbo.libsys_book_copies AS c WHERE c.book_id = b.book_id AND c.deleted_at IS NULL) AS call_nos,
+                (SELECT COUNT(*) FROM dbo.libsys_book_copies AS c WHERE c.book_id = b.book_id AND c.deleted_at IS NULL) AS copies,
+                (SELECT COUNT(*) FROM dbo.libsys_book_copies AS c WHERE c.book_id = b.book_id AND c.deleted_at IS NULL AND c.status = 'AVAILABLE') AS available
+         FROM dbo.libsys_books AS b JOIN dbo.libsys_categories AS g ON g.category_id = b.category_id
+         WHERE $where ORDER BY b.title, b.book_id",
+        $params
+    );
+}
+
+/** The ids of the books a search finds, so the page can open with that search applied. */
+function matching_book_ids(string $search, int $categoryId): array
+{
+    [$where, $params] = book_filter($search, $categoryId, true);
+
+    return array_map('intval', array_column(rows_of("SELECT b.book_id FROM dbo.libsys_books AS b WHERE $where", $params), 'book_id'));
+}
+
+/** Other books of the same category, for the book page. */
+function more_in_category(int $categoryId, int $bookId): array
+{
+    return array_slice(array_values(array_filter(
+        list_books('', $categoryId, 1, isPublic: true)['rows'],
+        fn(array $row): bool => $row['book_id'] !== $bookId
+    )), 0, 8);
+}
+
 /** Each copy as ['call_no', 'where', 'available']. Empty if the book has no copies to show. */
 function public_copies(int $bookId): array
 {

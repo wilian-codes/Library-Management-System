@@ -23,11 +23,14 @@ require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <div class="heading">
-            <h1><?= e($list['title']) ?></h1>
+    <main class="page">
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Collection</p>
+                <h1><?= e($list['title']) ?></h1>
+            </div>
             <a class="button" href="<?= e(url("pages/list_item.php?list=$name")) ?>">Add a <?= e($list['one']) ?></a>
-        </div>
+        </section>
         <?php done_message(); ?>
         <form class="filters" method="get">
             <input type="hidden" name="list" value="<?= e($name) ?>">
@@ -35,8 +38,8 @@ require __DIR__ . '/../components/header.php';
             <button type="submit">Search</button>
         </form>
         <section class="card">
-            <table>
-                <thead><tr><?php foreach ($list['show'] as $heading): ?><th><?= e($heading) ?></th><?php endforeach; ?></tr></thead>
+            <table class="data-table" data-server>
+                <thead><tr><?php foreach ($list['show'] as $column => $heading) { sort_header($heading, $column); } ?></tr></thead>
                 <tbody>
                 <?php foreach ($items['rows'] as $row): ?>
                     <tr>

@@ -210,7 +210,7 @@ function list_penalties(string $search, string $status, string $type, int $page)
          LEFT JOIN dbo.libsys_book_copies AS c ON c.copy_id = l.copy_id
          LEFT JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
          WHERE ' . $where,
-        'p.starts_at DESC, p.penalty_id DESC',
+        sort_order(['member' => 'u.last_name, u.first_name', 'penalty' => 'p.type', 'from' => 'p.starts_at', 'until' => 'p.ends_at', 'status' => 'p.status'], 'p.starts_at DESC, p.penalty_id DESC', 'p.penalty_id DESC'),
         $params,
         $page
     );

@@ -14,20 +14,23 @@ require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <div class="heading">
-            <h1>Employees</h1>
+    <main class="page">
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Administration</p>
+                <h1>Employees</h1>
+                <p class="muted">A mock list. Sign-ups are checked against it.</p>
+            </div>
             <a class="button" href="<?= e(url('pages/employee.php')) ?>">Add an employee</a>
-        </div>
-        <p class="muted">A mock list. Sign-ups are checked against it.</p>
+        </section>
         <?php done_message(); ?>
         <form class="filters" method="get">
             <div><?php field('search', 'Name or employee number', $search, required: false); ?></div>
             <button type="submit">Search</button>
         </form>
         <section class="card">
-            <table>
-                <thead><tr><th>Number</th><th>Name</th><th>Department</th><th>Status</th><th>Account</th></tr></thead>
+            <table class="data-table" data-server>
+                <thead><tr><?php sort_header('Number', 'number'); sort_header('Name', 'name'); sort_header('Department', 'department'); sort_header('Status', 'status'); ?><th>Account</th></tr></thead>
                 <tbody>
                 <?php foreach ($list['rows'] as $row): ?>
                     <tr>

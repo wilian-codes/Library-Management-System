@@ -60,3 +60,21 @@ function query_page(): int
 {
     return is_string($_GET['page'] ?? null) ? (int) $_GET['page'] : 1;
 }
+
+/**
+ * The ORDER BY of a list, from ?sort= and ?dir= in the address. $columns is name => our own SQL, so nothing
+ * typed by a visitor ever reaches the query. An unknown name gives $default. $last keeps equal rows in one order.
+ */
+function sort_order(array $columns, string $default, string $last): string
+{
+    $name = query_text('sort');
+
+    if (!isset($columns[$name])) {
+        return $default;
+    }
+
+    $direction = query_text('dir') === 'desc' ? 'DESC' : 'ASC';
+    $parts = array_map(fn(string $part): string => trim($part) . " $direction", explode(',', $columns[$name]));
+
+    return implode(', ', [...$parts, $last]);
+}

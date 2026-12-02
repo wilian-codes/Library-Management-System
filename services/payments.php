@@ -162,7 +162,7 @@ function list_payments(string $search, string $status, string $method, int $page
          JOIN dbo.libsys_users AS u ON u.user_id = t.user_id
          LEFT JOIN dbo.libsys_users AS r ON r.user_id = t.recorded_by
          WHERE $where",
-        't.created_at DESC, t.transaction_id DESC',
+        sort_order(['date' => 't.created_at', 'member' => 'u.last_name, u.first_name', 'for' => 't.type', 'method' => 't.method', 'amount' => 't.amount', 'status' => 't.status'], 't.created_at DESC, t.transaction_id DESC', 't.transaction_id DESC'),
         $params,
         $page
     );

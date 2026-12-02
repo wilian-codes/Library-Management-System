@@ -11,9 +11,14 @@ require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <h1>Add a user</h1>
-        <p class="muted">They get an email with a link to choose their own password.</p>
+    <main class="page auto-grid">
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Administration</p>
+                <h1>Add a user</h1>
+                <p class="muted">They get an email with a link to choose their own password.</p>
+            </div>
+        </section>
         <form class="card form" method="post" data-api="<?= e(url('api/users.php')) ?>">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="create">

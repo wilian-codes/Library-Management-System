@@ -19,24 +19,24 @@ check('login goes to dashboard', $r['code'] === 303 && str_ends_with($r['to'], '
 check('new session id after login', $j !== $old && $j !== '');
 $x = $old; $r = http('pages/dashboard.php', null, $x); check('old session id is useless', $r['code'] === 303);
 $want = [
-    'admin' => ['Most used books', 'Loans per month', 'Recent activity', 'Active accounts'],
-    'librarian' => ['Pickups waiting', 'Cash today', 'Repair shelf', 'Due '],
-    'shelf' => ['Books to pull', 'Shelves to check today'],
-    'ben.santos' => ['My borrowing', 'Due '],
-    'dino.garcia' => ['Overdue, was due'],
-    'ana.cruz' => ['Ready, pick up by'],
-    'mark.reyes' => ['Suspension', 'Strike'],
-    'gina.flores' => ['Replacement', 'Suspension'],
-    'amy.stone' => ['Active until', 'Due '],
-    'bob.hill' => ['Active until'],
-    'cora.lake' => ['no active membership'],
+    'admin' => ['pages/dashboard.php', ['Logins, last 14 days', 'Accounts by role', 'Recent activity', 'Active accounts']],
+    'librarian' => ['pages/dashboard.php', ['Requests to approve', 'Pickups waiting', 'Cash today', 'Repair shelf', 'Loans per month', 'Overdue books']],
+    'shelf' => ['pages/dashboard.php', ['Requests to approve', 'Shelves to check today', 'Most used books']],
+    'ben.santos' => ['pages/history.php', ['My borrowing', 'is due ']],
+    'dino.garcia' => ['pages/history.php', ['Overdue']],
+    'ana.cruz' => ['pages/history.php', ['Ready at the desk']],
+    'mark.reyes' => ['pages/history.php', ['Suspension', 'Strike']],
+    'gina.flores' => ['pages/history.php', ['Replacement', 'Suspension']],
+    'amy.stone' => ['pages/membership.php', ['Active until']],
+    'bob.hill' => ['pages/membership.php', ['Active until']],
+    'cora.lake' => ['pages/membership.php', ['no active membership']],
 ];
-foreach ($want as $name => $texts) {
-    [$r, $j] = login("$name@example.com"); $d = http('pages/dashboard.php', null, $j);
+foreach ($want as $name => [$page, $texts]) {
+    [$r, $j] = login("$name@example.com"); $d = http($page, null, $j);
     $miss = array_filter($texts, fn($t) => !str_contains($d['body'], $t));
     check("dashboard: $name", $d['code'] === 200 && !$miss && !preg_match('/Warning:|Notice:|Fatal/', $d['body']), $d['code'] . ' missing ' . implode(',', $miss) . ' ' . $r['code']);
-    if ($name === 'ben.santos') { check('member sees no staff numbers', !preg_match('/Pickups waiting|Recent activity|Books to pull/', $d['body'])); }
-    if ($name === 'bob.hill') { preg_match('/Active until ([^.]+)\./', $d['body'], $m); check('Bob: end date includes his early renewal', isset($m[1]) && strtotime($m[1]) > strtotime('+300 days'), $m[1] ?? 'none'); }
+    if ($name === 'ben.santos') { $d = http('pages/dashboard.php', null, $j); check('member sees no staff numbers', !preg_match('/Pickups waiting|Recent activity|Requests to approve/', $d['body'])); }
+    if ($name === 'bob.hill') { preg_match('/Active until ([A-Z][a-z]{2} \d+, \d{4})/', $d['body'], $m); check('Bob: end date includes his early renewal', isset($m[1]) && strtotime($m[1]) > strtotime('+300 days'), $m[1] ?? 'none'); }
 }
 [$r, $j] = login('ben.santos@example.com');
 $r = http('auth/login.php', null, $j); check('login page skips when logged in', $r['code'] === 303);

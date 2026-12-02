@@ -24,9 +24,14 @@ require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <h1>Audit logs</h1>
-        <p class="muted">Read-only.</p>
+    <main class="page">
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Administration</p>
+                <h1>Audit logs</h1>
+                <p class="muted">Read-only.</p>
+            </div>
+        </section>
         <form class="filters" method="get">
             <div><?php select_field('action', 'Action', ['' => 'All'] + audit_options('action'), $filter['action']); ?></div>
             <div><?php select_field('module', 'Module', ['' => 'All'] + audit_options('module'), $filter['module']); ?></div>
@@ -37,8 +42,8 @@ require __DIR__ . '/../components/header.php';
             <button type="submit">Filter</button>
         </form>
         <section class="card">
-            <table>
-                <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Details</th></tr></thead>
+            <table class="data-table" data-server>
+                <thead><tr><?php sort_header('When', 'when'); sort_header('Who', 'who'); sort_header('Action', 'action'); sort_header('Record', 'record'); ?><th>Details</th></tr></thead>
                 <tbody>
                 <?php foreach ($list['rows'] as $row): ?>
                     <tr>

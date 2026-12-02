@@ -15,9 +15,14 @@ require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <h1>Transactions</h1>
-        <p class="muted">A wrong cash entry is voided with a reason, never changed or deleted. Another staff member must void it.</p>
+    <main class="page">
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Members and money</p>
+                <h1>Transactions</h1>
+                <p class="muted">A wrong cash entry is voided with a reason, never changed or deleted. Another staff member must void it.</p>
+            </div>
+        </section>
         <?php done_message(); ?>
         <form class="filters" method="get">
             <div><?php field('search', 'Name', $filter['search'], required: false); ?></div>
@@ -26,8 +31,8 @@ require __DIR__ . '/../components/header.php';
             <button type="submit">Search</button>
         </form>
         <section class="card">
-            <table>
-                <thead><tr><th>Date</th><th>Member</th><th>For</th><th>Method</th><th class="number">Amount</th><th>Status</th></tr></thead>
+            <table class="data-table" data-server>
+                <thead><tr><?php sort_header('Date', 'date'); sort_header('Member', 'member'); sort_header('For', 'for'); sort_header('Method', 'method'); sort_header('Amount', 'amount', 'number'); sort_header('Status', 'status'); ?></tr></thead>
                 <tbody>
                 <?php foreach ($list['rows'] as $row): ?>
                     <tr>

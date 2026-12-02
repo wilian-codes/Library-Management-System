@@ -22,9 +22,14 @@ require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <p><a href="<?= e(url("pages/list.php?list=$name")) ?>"><?= e($list['title']) ?></a></p>
-        <h1><?= e($title) ?></h1>
+    <main class="page auto-grid">
+        <div class="page-top"><a class="button light" href="<?= e(url("pages/list.php?list=$name")) ?>" data-back><?= icon('go') ?><?= e($list['title']) ?></a></div>
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Collection</p>
+                <h1><?= e($title) ?></h1>
+            </div>
+        </section>
         <form class="card form" method="post" data-api="<?= e(url('api/lists.php')) ?>">
             <?= csrf_field() ?>
             <input type="hidden" name="list" value="<?= e($name) ?>">

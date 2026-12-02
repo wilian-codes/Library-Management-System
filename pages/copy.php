@@ -19,10 +19,15 @@ require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <p><a href="<?= e(url("pages/book.php?id={$copy['book_id']}")) ?>"><?= e($copy['title']) ?></a></p>
-        <h1><?= e($copy['call_no']) ?></h1>
-        <p class="muted"><?= $isWithdrawn ? 'Withdrawn' : e(label_of($copy['status'])) . ', ' . e(label_of($copy['place'])) ?></p>
+    <main class="page auto-grid">
+        <div class="page-top"><a class="button light" href="<?= e(url("pages/book.php?id={$copy['book_id']}")) ?>" data-back><?= icon('go') ?><?= e($copy['title']) ?></a></div>
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Collection</p>
+                <h1><?= e($copy['call_no']) ?></h1>
+                <p class="muted"><?= $isWithdrawn ? 'Withdrawn' : e(label_of($copy['status'])) . ', ' . e(label_of($copy['place'])) ?></p>
+            </div>
+        </section>
         <?php done_message(); ?>
 
         <section class="card">

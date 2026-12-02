@@ -18,3 +18,10 @@ node_modules/
 
 # Company logo and photos, never in the public repository
 assets/brand/
+
+# The card signing key the library makes for itself when the config has none
+storage/card.key
+
+# Uploaded book covers (the folder and its rules stay)
+assets/covers/*
+!assets/covers/.htaccess

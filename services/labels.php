@@ -2,7 +2,7 @@
 // Which labels to print.
 
 require_once __DIR__ . '/books.php';
-require_once __DIR__ . '/barcode.php';
+require_once __DIR__ . '/qr.php';   // labels carry a QR code: the desk scanner reads 2D codes
 
 const MAX_LABELS = 200;
 

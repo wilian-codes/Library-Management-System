@@ -48,24 +48,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $title = 'Log in';
 require __DIR__ . '/../components/header.php';
+require __DIR__ . '/../components/auth_side.php';
 ?>
-<main class="card narrow">
-    <h1>Log in</h1>
-    <?php if ($goodNews !== ''): ?>
-        <p class="good" role="status"><?= e($goodNews) ?></p>
-    <?php endif; ?>
-    <?php if ($message !== ''): ?>
-        <p class="alert" role="alert"><?= e($message) ?></p>
-    <?php endif; ?>
-    <form method="post" action="<?= e(url('auth/login.php')) ?>">
-        <?= csrf_field() ?>
-        <label for="email">Email</label>
-        <input id="email" name="email" type="email" value="<?= e($email) ?>" maxlength="254" autocomplete="username" required autofocus>
-        <label for="password">Password</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required>
-        <button type="submit">Log in</button>
-    </form>
-    <p><a href="<?= e(url('auth/forgot_password.php')) ?>">Forgot password?</a></p>
-    <p>New here? <a href="<?= e(url('auth/signup.php')) ?>">Sign up</a></p>
+<main class="auth">
+    <?php auth_side('Welcome back.', 'Log in to request books, renew them and see your library card.'); ?>
+    <section class="auth-form">
+        <h1>Log in</h1>
+        <p class="muted">New here? <a href="<?= e(url('auth/signup.php')) ?>">Create an account</a></p>
+        <?php if ($goodNews !== ''): ?>
+            <p class="good" role="status"><?= e($goodNews) ?></p>
+        <?php endif; ?>
+        <?php if ($message !== ''): ?>
+            <p class="alert" role="alert"><?= icon('alert') ?><span><?= e($message) ?></span></p>
+        <?php endif; ?>
+        <form method="post" action="<?= e(url('auth/login.php')) ?>">
+            <?= csrf_field() ?>
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" value="<?= e($email) ?>" maxlength="254" autocomplete="username" required autofocus>
+            <div class="label-row">
+                <label for="password">Password</label>
+                <a href="<?= e(url('auth/forgot_password.php')) ?>">Forgot password?</a>
+            </div>
+            <input id="password" name="password" type="password" autocomplete="current-password" required>
+            <button class="wide" type="submit">Log in</button>
+        </form>
+        <a class="button light wide-link" href="<?= e(url('pages/catalog.php')) ?>"><?= icon('book') ?>Browse without an account</a>
+    </section>
 </main>
 <?php require __DIR__ . '/../components/footer.php'; ?>

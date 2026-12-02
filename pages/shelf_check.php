@@ -1,5 +1,5 @@
 <?php
-// One shelf check, on a phone.
+// One shelf check. While it runs: a checklist of every copy that should be on the shelf. Once done: its summary.
 require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/floor.php';
 require __DIR__ . '/../components/field.php';
@@ -7,97 +7,151 @@ require __DIR__ . '/../components/field.php';
 require_role('LIBRARIAN', 'SHELF_ASSISTANT');
 $check = find_check(record_id($_GET['id'] ?? null));
 
-if ($check === null || $check['status'] !== 'IN_PROGRESS') {
-    fail(404, 'This check does not exist or is finished.');
+if ($check === null) {
+    fail(404, 'This check does not exist.');
 }
 
-$note = $_SESSION['floor_note'] ?? '';
-unset($_SESSION['floor_note']);
+$isOpen = $check['status'] === 'IN_PROGRESS';
+$notes = $_SESSION['check_notes'] ?? null;
+unset($_SESSION['check_notes']);
 $copies = shelf_copies($check['shelf_id']);
-$out = array_filter($copies, fn($copy) => $copy['place'] !== 'SHELF');
-$here = array_filter($copies, fn($copy) => $copy['place'] === 'SHELF');
+$expected = array_values(array_filter($copies, fn($copy) => $copy['place'] === 'SHELF'));
+$out = array_values(array_filter($copies, fn($copy) => $copy['place'] !== 'SHELF'));
 $items = check_items($check['check_id']);
-$limit = setting_int('reshelve_skip_limit');
-
-/** A button for one copy. */
-$action = function (string $name, int $copyId, string $label, string $confirm = '') use ($check): void {
-    ?>
-    <form method="post" data-api="<?= e(url('api/floor.php')) ?>"<?= $confirm === '' ? '' : ' data-confirm="' . e($confirm) . '"' ?>>
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="<?= e($name) ?>">
-        <input type="hidden" name="check" value="<?= e($check['check_id']) ?>">
-        <input type="hidden" name="copy" value="<?= e($copyId) ?>">
-        <button class="plain" type="submit"><?= e($label) ?></button>
-    </form>
-    <?php
-};
+$summary = check_summary($check['check_id']);
+$results = ['NOT_FOUND' => ['Missing', 'bad'], 'MISPLACED' => ['Did not belong here', 'wait'], 'RECOVERED' => ['Found on the shelf', 'ok']];
 
 $title = "Check {$check['code']}";
-$scripts = ['forms.js'];
+$scripts = ['forms.js', 'checklist.js'];
 require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <p><a href="<?= e(url('pages/shelf_checks.php')) ?>">All shelves</a></p>
-        <h1><?= e("{$check['code']}: {$check['category']} {$check['start_no']}–{$check['end_no']}") ?></h1>
-        <p class="muted">Read the spines from left to right. Swap two books that are out of order.</p>
-        <?php if ($note !== ''): ?>
-            <p class="good" role="status"><?= e($note) ?></p>
-        <?php endif; ?>
-
-        <section class="card">
-            <h2>Out list: these gaps are fine</h2>
-            <?php if (!$out): ?>
-                <p>None. Every number should be here.</p>
-            <?php else: ?>
-                <ul class="pull">
-                    <?php foreach ($out as $row): ?>
-                        <li>
-                            <span><strong><?= e($row['call_no']) ?></strong> <?= e(label_of($row['status'] === 'AVAILABLE' ? $row['place'] : $row['status'])) ?><?= $row['reshelve_skips'] >= $limit ? ', <strong>look for it</strong>' : '' ?></span>
-                            <?php $action('recovered', $row['copy_id'], 'It is here'); ?>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-            <?php endif; ?>
-        </section>
-
-        <section class="card">
-            <h2>Should be here: tap a number only if it's gone</h2>
-            <div class="numbers-grid">
-                <?php foreach ($here as $row): ?>
-                    <div>
-                        <?php $action('gap', $row['copy_id'], $row['call_no'], "{$row['call_no']} {$row['title']}: is it really not here? It will be marked missing."); ?>
-                        <?php if ($row['status'] === 'REQUESTED'): ?>
-                            <p class="hint"><a href="<?= e(url('pages/pull.php')) ?>">Requested: pull it now</a></p>
-                        <?php endif; ?>
-                    </div>
-                <?php endforeach; ?>
+    <main class="page">
+        <div class="page-top">
+            <a class="button light" href="<?= e(url('pages/shelf_checks.php')) ?>" data-back><?= icon('go') ?>All shelves</a>
+        </div>
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Shelf check</p>
+                <h1><?= e($check['code']) ?>: <?= e("{$check['category']} {$check['start_no']}–{$check['end_no']}") ?></h1>
+                <p class="muted"><?= $isOpen ? 'Read the spines from left to right and tick every book you see. Swap two books that are out of order.' : e("Checked by {$summary['who']}, " . format_time($summary['finished_at'])) ?></p>
             </div>
         </section>
 
-        <form class="card form" method="post" data-api="<?= e(url('api/floor.php')) ?>">
-            <h2>A book that belongs elsewhere</h2>
-            <?= csrf_field() ?>
-            <input type="hidden" name="action" value="misplaced">
-            <input type="hidden" name="check" value="<?= e($check['check_id']) ?>">
-            <?php field('call_no', 'Its call number, like COOK 41', max: 20); ?>
-            <button type="submit">Save</button>
-        </form>
+        <?php if ($isOpen): ?>
+            <form class="checklist" method="post" data-api="<?= e(url('api/floor.php')) ?>" data-checklist
+                  data-confirm="Finish this check? Books still unticked will be marked missing." data-confirm-yes="Finish" data-confirm-danger>
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="checklist">
+                <input type="hidden" name="check" value="<?= e($check['check_id']) ?>">
+                <div class="checklist-bar card">
+                    <div>
+                        <strong><span data-count>0</span> of <?= e(count($expected)) ?> on the shelf</strong>
+                        <progress data-progress value="0" max="<?= e(max(1, count($expected))) ?>" aria-label="Books seen"></progress>
+                    </div>
+                    <div class="actions">
+                        <button class="small-button" type="button" data-tick-all>Tick all</button>
+                        <button type="submit"><?= icon('check') ?>Finish</button>
+                    </div>
+                </div>
 
-        <?php if ($items): ?>
+                <section class="card">
+                    <h2>Should be here <span class="count-pill"><?= e(count($expected)) ?></span></h2>
+                    <?php if (!$expected): ?>
+                        <p class="muted">No copy is expected on this shelf right now.</p>
+                    <?php endif; ?>
+                    <ul class="check-items grid">
+                        <?php foreach ($expected as $copy): ?>
+                            <li>
+                                <input type="hidden" name="shown[]" value="<?= e($copy['copy_id']) ?>">
+                                <label class="check-item">
+                                    <input type="checkbox" name="present[]" value="<?= e($copy['copy_id']) ?>" autocomplete="off">
+                                    <span class="tick" aria-hidden="true"><?= icon('check') ?></span>
+                                    <span class="call"><?= e($copy['call_no']) ?></span>
+                                    <span class="check-title"><?= e($copy['title']) ?><?php if ($copy['status'] === 'REQUESTED'): ?><small>Requested: pull it now</small><?php endif; ?></span>
+                                </label>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                </section>
+
+                <?php if ($out): ?>
+                    <section class="card">
+                        <h2>Out list: these gaps are fine <span class="count-pill"><?= e(count($out)) ?></span></h2>
+                        <p class="muted">Tick one only if you see it on the shelf after all. A book that is on loan or lost goes to the desk to be scanned.</p>
+                        <ul class="check-items grid">
+                            <?php foreach ($out as $copy): ?>
+                                <li>
+                                    <label class="check-item soft">
+                                        <input type="checkbox" name="found_out[]" value="<?= e($copy['copy_id']) ?>" autocomplete="off">
+                                        <span class="tick" aria-hidden="true"><?= icon('check') ?></span>
+                                        <span class="call"><?= e($copy['call_no']) ?></span>
+                                        <span class="check-title"><?= e(label_of($copy['status'] === 'AVAILABLE' ? $copy['place'] : $copy['status'])) ?></span>
+                                    </label>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </section>
+                <?php endif; ?>
+            </form>
+
             <section class="card">
-                <h2>Saved in this check</h2>
-                <ul><?php foreach ($items as $row): ?><li><?= e($row['call_no']) ?>: <?= e(label_of($row['result'])) ?> (<?= e($row['note']) ?>)</li><?php endforeach; ?></ul>
+                <h2>A book that belongs elsewhere</h2>
+                <form class="scan-row" method="post" data-api="<?= e(url('api/floor.php')) ?>">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="misplaced">
+                    <input type="hidden" name="check" value="<?= e($check['check_id']) ?>">
+                    <label class="unseen" for="call_no">Its call number, like COOK 41</label>
+                    <input id="call_no" name="call_no" maxlength="20" placeholder="Its call number, like COOK 41" required>
+                    <button type="submit">Save</button>
+                </form>
+                <?php if ($items): ?>
+                    <ul class="lines">
+                        <?php foreach ($items as $row): ?>
+                            <li><span class="call"><?= e($row['call_no']) ?></span><span><?= e($row['note']) ?></span><span class="badge <?= e($results[$row['result']][1]) ?>"><?= e($results[$row['result']][0]) ?></span></li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
             </section>
+        <?php else: ?>
+            <?php $missing = (int) $summary['not_found_count']; $seen = count($expected); ?>
+            <section class="numbers" aria-label="Summary">
+                <div class="card"><span class="disc"><?= icon('check') ?></span><span><strong><?= e($seen) ?></strong>On the shelf now</span></div>
+                <div class="card<?= $missing > 0 ? ' warn' : '' ?>"><span class="disc"><?= icon('alert') ?></span><span><strong><?= e($missing) ?></strong>Marked missing</span></div>
+                <div class="card"><span class="disc"><?= icon('back') ?></span><span><strong><?= e($summary['misplaced_count']) ?></strong>Did not belong here</span></div>
+                <div class="card"><span class="disc"><?= icon('find') ?></span><span><strong><?= e($summary['recovered_count']) ?></strong>Found on the shelf</span></div>
+            </section>
+            <section class="card">
+                <h2>What changed</h2>
+                <?php if (!$items): ?>
+                    <p class="good-box"><?= icon('check') ?>Everything was in its place.</p>
+                <?php else: ?>
+                    <table class="data-table">
+                        <thead><tr><th>Call number</th><th data-filter>Result</th><th>Note</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($items as $row): ?>
+                            <tr>
+                                <td data-label="Call number"><span class="call"><?= e($row['call_no']) ?></span></td>
+                                <td data-label="Result"><span class="badge <?= e($results[$row['result']][1]) ?>"><?= e($results[$row['result']][0]) ?></span></td>
+                                <td data-label="Note"><?= e($row['note']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                <?php endif; ?>
+            </section>
+            <?php if ($notes): ?>
+                <dialog class="sheet wide" id="check_summary" data-show aria-labelledby="check_summary_title">
+                    <p class="eyebrow">Shelf check finished</p>
+                    <h2 id="check_summary_title"><?= e($check['code']) ?>: <?= e($missing === 0 ? 'everything was there' : ($missing === 1 ? '1 book is missing' : "$missing books are missing")) ?></h2>
+                    <ul class="lines">
+                        <?php foreach ($notes as $line): ?><li><?= e($line) ?></li><?php endforeach; ?>
+                    </ul>
+                    <div class="sheet-actions"><button type="button" command="close" commandfor="check_summary" data-close>Done</button></div>
+                </dialog>
+            <?php endif; ?>
         <?php endif; ?>
-
-        <form method="post" data-api="<?= e(url('api/floor.php')) ?>">
-            <?= csrf_field() ?>
-            <input type="hidden" name="action" value="finish">
-            <input type="hidden" name="check" value="<?= e($check['check_id']) ?>">
-            <button type="submit">Finish this shelf</button>
-        </form>
     </main>
 </div>
 <?php require __DIR__ . '/../components/footer.php'; ?>

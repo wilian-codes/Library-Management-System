@@ -25,6 +25,15 @@ const ICONS = [
     'pin' => '<path d="M12 21c-4-5-6.500-8-6.500-11.500a6.500 6.500 0 0 1 13 0C18.500 13 16 16 12 21z"/><circle cx="12" cy="9.5" r="2.3"/>',
     'building' => '<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/>',
     'tool' => '<path d="M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9M14 6l3-2"/>',
+    'menu' => '<path d="M4 7h16M4 12h16M4 17h10"/>',
+    'close' => '<path d="M6 6l12 12M18 6L6 18"/>',
+    'filter' => '<path d="M4 6h16M7 12h10M10 18h4"/>',
+    'history' => '<path d="M4 12a8 8 0 1 0 2.400-5.700M4 4v4h4M12 8v4l3 2"/>',
+    'user' => '<circle cx="12" cy="8.500" r="3.500"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+    'calendar' => '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    'spark' => '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
+    'mail' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+    'phone' => '<path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
 ];
 
 function icon(string $name): string

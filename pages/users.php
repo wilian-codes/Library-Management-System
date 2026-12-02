@@ -14,11 +14,14 @@ require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <div class="heading">
-            <h1>Users</h1>
+    <main class="page">
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Administration</p>
+                <h1>Users</h1>
+            </div>
             <a class="button" href="<?= e(url('pages/user_new.php')) ?>">Add a user</a>
-        </div>
+        </section>
         <?php done_message(); ?>
         <form class="filters" method="get">
             <div><?php field('search', 'Name, email or employee number', $filter['search'], required: false); ?></div>
@@ -27,8 +30,8 @@ require __DIR__ . '/../components/header.php';
             <button type="submit">Search</button>
         </form>
         <section class="card">
-            <table>
-                <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Type</th><th>Status</th></tr></thead>
+            <table class="data-table" data-server>
+                <thead><tr><?php sort_header('Name', 'name'); sort_header('Email', 'email'); sort_header('Role', 'role'); sort_header('Type', 'type'); sort_header('Status', 'status'); ?></tr></thead>
                 <tbody>
                 <?php foreach ($list['rows'] as $row): ?>
                     <tr>

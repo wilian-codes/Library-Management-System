@@ -53,6 +53,7 @@ function done_message(): void
         'created' => 'Created.', 'saved' => 'Saved.', 'deleted' => 'Deleted.', 'sent' => 'The link was sent.',
         'renewed' => 'Renewed. The new due date is below.', 'voided' => 'Voided.',
         'requested' => 'Requested. You get a message when it is ready at the desk.', 'cancelled' => 'Cancelled.',
+        'password' => 'Your password was changed. Your other devices are logged out.',
     ];
     $done = query_text('done');
 

@@ -5,15 +5,20 @@ require __DIR__ . '/../components/field.php';
 
 require_role('ADMIN');
 
-$title = 'Settings';
+$title = 'Policies';
 $scripts = ['forms.js'];
 require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <h1>Settings</h1>
-        <p class="muted">Due dates, pickup dates and penalty dates that are already saved never change. Limits use the new value right away.</p>
+    <main class="page auto-grid">
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Administration</p>
+                <h1>Policies</h1>
+                <p class="muted">Due dates, pickup dates and penalty dates that are already saved never change. Limits use the new value right away.</p>
+            </div>
+        </section>
         <?php done_message(); ?>
 
         <form class="card form" method="post" data-api="<?= e(url('api/settings.php')) ?>">

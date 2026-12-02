@@ -1,20 +1,26 @@
-// The desk screen. A scanner types into the box and presses Enter.
-// Nothing is saved until Finish, and the server checks everything again then.
+// The desk screen. A scanner types into a box and presses Enter.
+// Checkout: the member's card in the first box, books in the second. Return and hold shelf: books only.
+// Nothing is saved until Finalize, and the server checks everything again then.
 
 const desk = document.getElementById('desk');
-const mode = desk.dataset.mode;                  // checkout, return, hold or sweep
+const mode = desk.dataset.mode;                  // checkout, return or hold
+const isCheckout = mode === 'checkout';
 const isReturn = mode === 'return';
-const needsMember = mode === 'checkout';
 const conditions = JSON.parse(desk.dataset.conditions);
+const memberText = document.getElementById('member_text');
 const scanText = document.getElementById('scan_text');
+const scanButton = document.querySelector('#scan button');
 const message = document.getElementById('message');
 const memberPanel = document.getElementById('member');
-const basketPanel = document.getElementById('basket');
 const itemRows = document.getElementById('items');
-const receipts = document.getElementById('receipts');
+const basketEmpty = document.getElementById('basket_empty');
+const basketCount = document.getElementById('basket_count');
+const finishButton = document.getElementById('finish');
+const summary = document.getElementById('summary');
+const memberHint = memberPanel?.innerHTML ?? '';   // our own markup, put back on Start over
 
 let member = null;
-let basket = [];     // { id, text, detail, borrower, condition }
+let basket = [];     // { id, text, detail, kind, late, condition }
 let busy = false;    // one request at a time, so a double scan can't send twice
 
 // ---- Small helpers ----
@@ -23,14 +29,22 @@ let busy = false;    // one request at a time, so a double scan can't send twice
 function make(tag, text = '', className = '') {
     const element = document.createElement(tag);
     element.textContent = text;
-    element.className = className;
+    if (className !== '') {
+        element.className = className;
+    }
     return element;
 }
 
 function say(text, isGood = false) {
     message.textContent = text;
     message.className = text === '' ? '' : (isGood ? 'good' : 'alert');
+    if (isGood && text !== '') {
+        window.toast(text);
+    }
 }
+
+const isCard = (text) => text.toUpperCase().startsWith('LIBM:');
+const focusNext = () => (isCheckout && member === null ? memberText : scanText)?.focus();
 
 /** Returns the answer, or null after showing the error. */
 async function send(action, fields = {}) {
@@ -46,13 +60,16 @@ async function send(action, fields = {}) {
         data.set('member', member.id);
     }
     basket.forEach((item) => data.append('copies[]', item.id));
-    Object.entries(fields).forEach(([name, value]) => data.set(name, value));
+    Object.entries(fields).forEach(([name, value]) => (Array.isArray(value) ? value.forEach((one) => data.append(name, one)) : data.set(name, value)));
 
     try {
         const response = await fetch(desk.dataset.api, { method: 'POST', body: data });
         const answer = await response.json();
         if (answer.error) {
             say(answer.error);
+            if (answer.receipts?.length) {
+                showSummary(answer.receipts, 'Partly saved');
+            }
             return null;
         }
         say('');
@@ -62,53 +79,106 @@ async function send(action, fields = {}) {
         return null;
     } finally {
         busy = false;
-        scanText.focus();
+        focusNext();
     }
 }
 
-// ---- Member ----
+// ---- Member (checkout) ----
 
 function showMember(shown) {
     member = shown;
-    memberPanel.replaceChildren();
-    memberPanel.hidden = member === null;
-    document.getElementById('scan_label').textContent = needsMember && !member ? 'Scan the member\'s QR code' : 'Scan a book';
-
+    if (!memberPanel) {
+        return;
+    }
+    if (scanText) {
+        scanText.disabled = member === null;
+        scanButton.disabled = member === null;
+    }
     if (member === null) {
+        memberPanel.innerHTML = memberHint;
         return;
     }
 
+    memberPanel.replaceChildren();
     const head = make('div', '', 'member-head');
-    const names = make('div');
-    names.append(make('h2', member.name), make('p', `${member.type}, up to ${member.limit}`, 'muted'));
-    const avatar = make('span', member.name.charAt(0), 'avatar');
+    const avatar = make('span', member.name.split(' ').map((part) => part.charAt(0)).slice(0, 2).join(''), 'avatar big');
     avatar.setAttribute('aria-hidden', 'true');
+    const names = make('div');
+    names.append(make('h2', member.name), make('p', member.type, 'muted'));
     head.append(avatar, names);
-    memberPanel.append(head);
+    memberPanel.append(make('p', 'Serving', 'eyebrow'), head);
+
+    const facts = make('dl', '', 'member-facts');
+    [['Card no.', member.card], ['Limit', member.limit], ['Out or waiting', String(member.books.length)]].forEach(([name, value]) => facts.append(make('dt', name), make('dd', value)));
+    memberPanel.append(facts);
+
+    if (member.problems.length === 0) {
+        memberPanel.append(make('p', 'Can borrow', 'badge ok'));
+    }
     member.problems.forEach((problem) => memberPanel.append(make('p', problem, 'alert')));
 
-    const list = make('ul', '', 'lines');
-    member.books.forEach((book) => list.append(make('li', `${book.text}: ${book.status}`)));
-    memberPanel.append(member.books.length ? list : make('p', 'No books out or waiting.'));
+    if (member.books.length) {
+        memberPanel.append(make('h3', 'Their books'));
+        const list = make('ul', '', 'lines');
+        member.books.forEach((book) => {
+            const line = make('li');
+            line.append(make('span', book.text), make('span', book.status, 'badge'));
+            list.append(line);
+        });
+        memberPanel.append(list);
+    }
 
-    const actions = make('div', '', 'actions');
+    if (member.penalties.length) {
+        memberPanel.append(make('h3', 'Penalties'));
+        const list = make('ul', '', 'lines penalties');
+        member.penalties.forEach((penalty) => {
+            const line = make('li');
+            const text = make('div');
+            text.append(make('span', penalty.type, 'badge bad'), make('p', penalty.text), make('small', penalty.until, 'muted-small'));
+            line.append(text);
+            const actions = make('div', '', 'actions');
+            if (penalty.can_replace) {
+                addButton(actions, 'Replacement received', {
+                    title: 'Replacement received?',
+                    text: 'Did they bring the same title, same or newer edition (or one you approve)? Add the new copy on the book page afterwards.',
+                    yes: 'Yes, received',
+                }, () => send('replaced', { penalty: penalty.id }));
+            }
+            if (penalty.pay) {
+                addButton(actions, `Paid in cash, ${penalty.pay.text}`, {
+                    title: 'Paid in cash?',
+                    text: `Did you receive ${penalty.pay.text} for this lost book?`,
+                    yes: 'Yes, paid',
+                }, () => send('paid', { penalty: penalty.id, price: penalty.pay.price }));
+            }
+            if (actions.children.length) {
+                line.append(actions);
+            }
+            list.append(line);
+        });
+        memberPanel.append(list);
+    }
+
+    const actions = make('div', '', 'actions member-actions');
     if (member.needs_id_check) {
         addButton(actions, 'Company ID checked', 'Does the number and name on the company ID match?', () => send('id_check'));
     }
     if (member.can_renew) {
-        addButton(actions, 'Renew', '', () => send('renew'));
+        addButton(actions, 'Renew', 'Renew every book they have out?', () => send('renew'));
     }
     member.plans.forEach((plan) => {
         addButton(actions, `Cash: ${plan.text}`, `Did you receive ${plan.text}?`, () => send('membership', { plan: plan.id, price: plan.price }));
     });
-    memberPanel.append(actions);
+    if (actions.children.length) {
+        memberPanel.append(actions);
+    }
 }
 
 function addButton(parent, label, question, work) {
-    const button = make('button', label, 'plain');
+    const button = make('button', label, 'small-button');
     button.type = 'button';
     button.addEventListener('click', async () => {
-        if (question !== '' && !window.confirm(question)) {
+        if (question !== '' && !await window.askFirst(question)) {
             return;
         }
         const answer = await work();
@@ -126,53 +196,83 @@ function showAnswer(answer) {
     if (answer.note) {
         say(answer.note, true);
     }
-    (answer.receipts ?? (answer.receipt ? [answer.receipt] : [])).forEach(showReceipt);
+    const receipts = answer.receipts ?? (answer.receipt ? [answer.receipt] : []);
+    if (receipts.length) {
+        showSummary(receipts);
+    }
 }
 
-function showReceipt(receipt) {
-    const box = make('section', '', 'card receipt');
-    box.append(make('h2', `${receipt.title}: ${receipt.name}`));
-    const list = make('ul');
-    receipt.lines.forEach((line) => list.append(make('li', line)));
-    box.append(list, make('p', receipt.note));
-    receipts.prepend(box);
+// ---- Summary ----
+
+function showSummary(receipts, heading = 'Done') {
+    const body = document.getElementById('summary_body');
+    body.replaceChildren();
+    document.getElementById('summary_title').textContent = heading;
+    receipts.forEach((receipt) => {
+        const box = make('section', '', 'receipt-box');
+        box.append(make('h3', receipt.title), make('p', receipt.name, 'muted'));
+        const list = make('ul', '', 'lines');
+        receipt.lines.forEach((line) => list.append(make('li', line)));
+        box.append(list);
+        if (receipt.note) {
+            box.append(make('p', receipt.note, 'note-box'));
+        }
+        body.append(box);
+    });
+    if (!summary.open) {
+        summary.showModal();
+    }
 }
+
+document.getElementById('close_summary').addEventListener('click', () => summary.close());
+document.getElementById('print_summary').addEventListener('click', () => window.print());
+summary.addEventListener('close', focusNext);
 
 // ---- Basket ----
 
 function showBasket() {
     itemRows.replaceChildren();
-    basketPanel.hidden = basket.length === 0;
+    basketEmpty.hidden = basket.length > 0;
+    basketCount.textContent = String(basket.length);
+    finishButton.disabled = basket.length === 0 || (isCheckout && member === null);
 
     basket.forEach((item) => {
         const row = make('tr');
-        const text = make('td', item.text);
-        if (item.detail) {
-            text.append(make('p', item.detail, 'muted'));
+        const book = make('td');
+        book.dataset.label = 'Book';
+        book.append(make('strong', item.text));
+        const detail = make('td', item.detail ?? '');
+        detail.dataset.label = 'What happens';
+        if (item.late) {
+            detail.append(make('small', item.late, 'note'));
         }
-        row.append(text);
+        row.append(book, detail);
 
         if (isReturn) {
-            const select = make('select');
-            select.setAttribute('aria-label', `Condition of ${item.text}`);
-            Object.entries(conditions).forEach(([value, label]) => {
-                const option = make('option', label);
-                option.value = value;
-                option.selected = value === item.condition;
-                select.append(option);
-            });
-            select.addEventListener('change', () => { item.condition = select.value; });
             const cell = make('td');
-            cell.append(select);
+            cell.dataset.label = 'Condition';
+            if (item.kind === 'loan') {
+                const select = make('select');
+                select.setAttribute('aria-label', `Condition of ${item.text}`);
+                Object.entries(conditions).forEach(([value, label]) => {
+                    const option = make('option', label);
+                    option.value = value;
+                    option.selected = value === item.condition;
+                    select.append(option);
+                });
+                select.addEventListener('change', () => { item.condition = select.value; });
+                cell.append(select);
+            }
             row.append(cell);
         }
 
-        const remove = make('button', 'Remove', 'plain');
+        const remove = make('button', 'Remove', 'small-button');
         remove.type = 'button';
+        remove.setAttribute('aria-label', `Remove ${item.text}`);
         remove.addEventListener('click', () => {
             basket = basket.filter((other) => other !== item);
             showBasket();
-            scanText.focus();
+            focusNext();
         });
         const cell = make('td');
         cell.append(remove);
@@ -183,59 +283,93 @@ function showBasket() {
 
 function startOver() {
     basket = [];
-    showBasket();
     showMember(null);
+    showBasket();
     say('');
-    scanText.focus();
+    if (memberText) {
+        memberText.value = '';
+    }
+    focusNext();
 }
 
 async function addBook(text) {
     const answer = await send(`scan_${mode}`, { text });
-
     if (!answer) {
         return;
     }
     // A typed call number could be someone else's book, so ask.
-    if (answer.item.typed && !window.confirm(answer.item.question ?? `Return ${answer.item.text} from ${answer.item.borrower}?`)) {
+    if (answer.item.typed && !await window.askFirst(answer.item.question || `Return ${answer.item.text} from ${answer.item.borrower}?`)) {
         return;
     }
-
     basket.push({ ...answer.item, condition: 'OK' });
     showBasket();
 }
 
+async function findMember(fields, action = 'card') {
+    if (basket.length > 0 && !await window.askFirst({ title: 'Start with another member?', text: 'The scanned books are not checked out yet.', yes: 'Start over' })) {
+        return null;
+    }
+    basket = [];
+    showBasket();
+    const answer = await send(action, fields);
+    if (answer) {
+        showAnswer(answer);
+        showBasket();
+    }
+    return answer;
+}
+
 // ---- Events ----
+
+document.getElementById('member_form')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const text = memberText.value.trim();
+    memberText.value = '';
+    if (text === '' || busy) {
+        return;
+    }
+    if (!isCard(text)) {
+        say('That is not a member card. Scan the QR code in their app, or search by name below.');
+        return;
+    }
+    await findMember({ text });
+});
 
 document.getElementById('scan').addEventListener('submit', async (event) => {
     event.preventDefault();
     const text = scanText.value.trim();
     scanText.value = '';
-
     if (text === '' || busy) {
         return;
     }
-
-    if (needsMember && text.toUpperCase().startsWith('LIBM:')) {
-        if (basket.length > 0 && !window.confirm('The scanned books are not checked out yet. Start with another member?')) {
-            return;
-        }
-        startOver();
-        receipts.replaceChildren();
-        const answer = await send('card', { text });
-        if (answer) {
-            showAnswer(answer);
-        }
-    } else if (needsMember && member === null) {
-        say('Scan the member\'s QR code first.');
-    } else {
-        await addBook(text);
+    // A member card scanned into the book box starts with that member.
+    if (isCheckout && isCard(text)) {
+        await findMember({ text });
+        return;
     }
+    await addBook(text);
 });
 
-document.getElementById('finish').addEventListener('click', async () => {
-    const fields = Object.fromEntries(basket.map((item) => [`condition_${item.id}`, item.condition]));
-    const answer = await send(mode, isReturn ? fields : {});
+finishButton.addEventListener('click', async () => {
+    if (basket.length === 0) {
+        return;
+    }
+    const titles = basket.map((item) => item.text);
+    const question = {
+        checkout: { title: `Check out ${basket.length} ${basket.length === 1 ? 'book' : 'books'}?`, details: [['Member', member?.name ?? ''], ['Books', titles.join(', ')]], yes: 'Check out' },
+        return: { title: `Finalize ${basket.length} ${basket.length === 1 ? 'book' : 'books'}?`, details: [['Returned', String(basket.filter((item) => item.kind === 'loan').length)], ['Read inside or found', String(basket.filter((item) => item.kind !== 'loan').length)], ['Books', titles.join(', ')]], yes: 'Finalize' },
+        hold: { title: `Put away ${basket.length} ${basket.length === 1 ? 'book' : 'books'}?`, details: [['Books', titles.join(', ')]], yes: 'Finalize' },
+    }[mode];
+    if (!await window.askFirst(question)) {
+        return;
+    }
 
+    const fields = {};
+    if (isReturn) {
+        basket.filter((item) => item.kind === 'loan').forEach((item) => { fields[`condition_${item.id}`] = item.condition; });
+        fields['found[]'] = basket.filter((item) => item.kind !== 'loan').map((item) => item.id);
+    }
+    const answer = await send(mode, fields);
     if (answer) {
         basket = [];
         showBasket();
@@ -243,7 +377,11 @@ document.getElementById('finish').addEventListener('click', async () => {
     }
 });
 
-document.getElementById('clear').addEventListener('click', startOver);
+document.getElementById('clear').addEventListener('click', async () => {
+    if (basket.length === 0 || await window.askFirst({ title: 'Start over?', text: 'The scanned books are taken off this list. Nothing was saved yet.', yes: 'Start over' })) {
+        startOver();
+    }
+});
 
 document.getElementById('search')?.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -251,7 +389,6 @@ document.getElementById('search')?.addEventListener('submit', async (event) => {
     const sawId = document.getElementById('saw_id');
     const answer = await send('search', { search: document.getElementById('search_text').value });
     list.replaceChildren();
-
     if (!answer) {
         return;
     }
@@ -260,21 +397,21 @@ document.getElementById('search')?.addEventListener('submit', async (event) => {
     }
     answer.found.forEach((person) => {
         const item = make('li');
-        const label = `${person.first_name} ${person.last_name}, ${person.employee_no ?? 'outsider'}`;
-        addButton(item, label, '', async () => {
-            if (basket.length > 0 && !window.confirm('The scanned books are not checked out yet. Start with another member?')) {
-                return null;
-            }
-            startOver();
-            receipts.replaceChildren();
-            const opened = await send('open', { member: person.public_id, saw_id: sawId.checked ? '1' : '' });
+        item.append(make('span', `${person.first_name} ${person.last_name}, ${person.employee_no ?? 'outsider'}`));
+        const choose = make('button', 'Serve', 'small-button');
+        choose.type = 'button';
+        choose.addEventListener('click', async () => {
+            const opened = await findMember({ member: person.public_id, saw_id: sawId.checked ? '1' : '' }, 'open');
             if (opened) {
                 sawId.checked = false;   // every member needs their own ID check
                 list.replaceChildren();
                 document.getElementById('fallback').open = false;
             }
-            return opened;
         });
+        item.append(choose);
         list.append(item);
     });
 });
+
+showBasket();
+focusNext();

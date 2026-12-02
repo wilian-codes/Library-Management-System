@@ -16,9 +16,9 @@ try {
     $me = ['user_id' => (int) $one("SELECT user_id FROM dbo.libsys_users WHERE email='admin@example.com'")];
     $ben = ['user_id' => (int) $one("SELECT user_id FROM dbo.libsys_users WHERE email='ben.santos@example.com'")];
     echo "-- reading\n";
-    foreach (['categories' => 5, 'authors' => null, 'locations' => 1, 'shelves' => 10, 'departments' => 8, 'plans' => 2] as $n => $c) { $r = list_items($L($n), '', 1); check("list $n", $c === null ? $r['total'] > 50 : $r['total'] === $c, (string) $r['total']); check("search $n, % is plain text", list_items($L($n), '%', 1)['total'] === 0 && list_items($L($n), "' OR 1=1--", 1)['total'] === 0); }
+    foreach (['categories' => 5, 'authors' => null, 'shelves' => 10, 'departments' => 8, 'plans' => 2] as $n => $c) { $r = list_items(list_definitions()[$n], '', 1); check("list $n", $c === null ? $r['total'] > 50 : $r['total'] === $c, (string) $r['total']); check("search $n, % is plain text", list_items(list_definitions()[$n], '%', 1)['total'] === 0 && list_items(list_definitions()[$n], "' OR 1=1--", 1)['total'] === 0); }
     check('shelf sign', list_items($L('shelves'), 'BAKE', 1)['rows'][0]['sign'] === 'BAKE 1–20', json_encode(list_items($L('shelves'), 'BAKE', 1)['rows'][0]));
-    check('unknown list', $L('users') === null && $L('') === null);
+    check('unknown list', $L('users') === null && $L('') === null && $L('locations') === null && $L('authors') === null);
 
     echo "-- categories\n"; $C = $L('categories');
     check('add', save_item($me, $C, null, ['code' => 'ARTS', 'name' => 'Arts', 'description' => "a\nb"]) === [] && $log()['action'] === 'CREATE' && $log()['module'] === 'categories'); $id = $idOf('categories', 'category_id', "code='ARTS'");
@@ -31,7 +31,7 @@ try {
     check('delete', delete_item($me, $C, $id) === [] && find_item($C, $id) === null && delete_item($me, $C, $id) !== [] && save_item($me, $C, $id, ['name' => 'x']) !== []);
     check('a deleted code is still too close', isset(save_item($me, $C, null, ['code' => 'ART', 'name' => 'x'])['code'], save_item($me, $C, null, ['code' => 'ARTS', 'name' => 'x'])['code']));
 
-    echo "-- authors and locations\n"; $A = $L('authors'); $O = $L('locations');
+    echo "-- authors and locations\n"; $A = list_definitions()['authors']; $O = list_definitions()['locations'];   // no page anymore, but shelves still use the rules
     check('author add, same name refused', save_item($me, $A, null, ['name' => ' New  Author ']) === [] && isset(save_item($me, $A, null, ['name' => 'new author'])['name'], save_item($me, $A, null, ['name' => ''])['name'], save_item($me, $A, null, ['name' => str_repeat('a', 201)])['name'], save_item($me, $A, null, ['name' => ['x']])['name']));
     $a = $idOf('authors', 'author_id', "name='New Author'"); check('author rename', save_item($me, $A, $a, ['name' => 'Newer']) === [] && isset(save_item($me, $A, $a, ['name' => 'Peter Reinhart'])['name']));
     check('author with books not deleted, other is', isset(delete_item($me, $A, $idOf('authors', 'author_id', "name='Peter Reinhart'"))['']) && delete_item($me, $A, $a) === []);

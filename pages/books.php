@@ -15,11 +15,14 @@ require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <div class="heading">
-            <h1>Books</h1>
+    <main class="page">
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Collection</p>
+                <h1>Books</h1>
+            </div>
             <a class="button" href="<?= e(url('pages/book.php')) ?>">Add a book</a>
-        </div>
+        </section>
         <?php done_message(); ?>
         <form class="filters" method="get">
             <div><?php field('search', 'Title, author, ISBN, call number or barcode', $search, required: false); ?></div>
@@ -27,8 +30,8 @@ require __DIR__ . '/../components/header.php';
             <button type="submit">Search</button>
         </form>
         <section class="card">
-            <table>
-                <thead><tr><th>Title</th><th>Authors</th><th>Category</th><th>Type</th><th class="number">Available</th></tr></thead>
+            <table class="data-table" data-server>
+                <thead><tr><?php sort_header('Title', 'title'); sort_header('Authors', 'authors'); sort_header('Category', 'category'); sort_header('Type', 'type'); sort_header('Available', 'available', 'number'); ?></tr></thead>
                 <tbody>
                 <?php foreach ($list['rows'] as $row): ?>
                     <tr>

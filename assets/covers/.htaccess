@@ -1,0 +1,5 @@
+# Uploaded book covers: pictures only, nothing here may run as code
+<FilesMatch "(?i)\.(php\d?|phtml|phar|html?|svg|js)$">
+    Require all denied
+</FilesMatch>
+Options -ExecCGI

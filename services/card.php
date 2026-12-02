@@ -3,12 +3,35 @@
 
 const CARD_PREFIX = 'LIBM:';   // how the scan box tells a card from a book
 
-/** The signing key from the config, or null if it isn't set. */
+/**
+ * The signing key of the card codes. `qr_key` in the config wins. Without it, the library makes its own once,
+ * in storage/card.key: git-ignored, and the browser can't open that folder. Null only if it can't be written.
+ */
 function card_key(): ?string
 {
     $key = load_config()['qr_key'] ?? '';
+    if (is_string($key) && strlen($key) >= 32) {
+        return $key;
+    }
 
-    return is_string($key) && strlen($key) >= 32 ? $key : null;
+    $file = __DIR__ . '/../storage/card.key';
+    if (!is_file($file)) {
+        // 'x' fails if another request made it a moment ago, so two keys can never exist.
+        $handle = @fopen($file, 'x');
+        if ($handle !== false) {
+            fwrite($handle, bin2hex(random_bytes(32)));
+            fclose($handle);
+        }
+    }
+    $saved = is_file($file) ? trim((string) file_get_contents($file)) : '';
+
+    return strlen($saved) >= 32 ? $saved : null;
+}
+
+/** The number printed on a member's card: part of their public id, so it says nothing about the account. */
+function card_number(string $publicId): string
+{
+    return implode('-', str_split(strtoupper(substr(str_replace('-', '', $publicId), 0, 12)), 4));
 }
 
 function card_signature(string $id, string $expires, #[SensitiveParameter] string $key): string

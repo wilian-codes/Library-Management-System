@@ -12,12 +12,23 @@ $copyId = record_id($_POST['copy'] ?? null);
 $ids = fn(string $name): array => is_array($_POST[$name] ?? null) ? array_values(array_filter(array_map('record_id', $_POST[$name]))) : [];
 
 if ($action === 'reshelve') {
-    answer_form(finish_reshelving($staff, $ids('shown'), $ids('ticked')), 'pages/reshelve.php?done=saved');
+    $result = finish_reshelving($staff, $ids('shown'), $ids('ticked'));
+    $_SESSION['reshelve_summary'] = $result['summary'] ?? null;   // shown once, in a box on the page
+    answer_form($result['errors'] ?? [], 'pages/reshelve.php');
 }
 
 if ($action === 'start') {
     $started = start_check($staff, record_id($_POST['shelf'] ?? null));
     answer_form($started === null ? ['' => 'This shelf no longer exists.'] : [], "pages/shelf_check.php?id=$started");
+}
+
+if ($action === 'checklist') {
+    $result = finish_checklist($staff, $checkId, $ids('shown'), $ids('present'), $ids('found_out'));
+    if (isset($result['error'])) {
+        answer_form(['' => $result['error']], '');
+    }
+    $_SESSION['check_notes'] = $result['notes'];   // shown once, in the summary
+    answer_form([], "pages/shelf_check.php?id=$checkId");
 }
 
 $result = match ($action) {

@@ -33,6 +33,7 @@ function member_panel(array $staff, array $member): array
     return [
         'id' => $member['public_id'],
         'name' => "{$member['first_name']} {$member['last_name']}",
+        'card' => card_number($member['public_id']),
         'type' => $member['employee_no'] === null ? label_of($member['member_type']) : "Employee {$member['employee_no']}",
         'limit' => "{$member['max_books']} books",
         'problems' => $deskProblem === null ? $problems : [$deskProblem, ...$problems],
@@ -40,6 +41,7 @@ function member_panel(array $staff, array $member): array
             'text' => "{$loan['title']} ({$loan['call_no']})",
             'status' => $loan['status'] === 'BORROWED' ? 'Due ' . format_date($session['due_at']) : label_of($loan['status']),
         ], counted_loans($member['user_id'])),
+        'penalties' => penalty_panel($staff, $member, $isLibrarian && !is_own_account($staff, $member['user_id'])),
         'needs_id_check' => $isLibrarian && $deskProblem === null && $member['member_type'] === 'EMPLOYEE' && $member['identity_verified_at'] === null,
         'can_renew' => $isLibrarian && $deskProblem === null && renew_problem($member) === null,
         'plans' => $isLibrarian && $deskProblem === null && buy_problem($member) === null
@@ -111,6 +113,7 @@ function scan_for_sweep(array $staff, string $text, array $basket): array
         'text' => "{$copy['title']} ({$copy['call_no']})",
         'detail' => $scan['detail'],
         'typed' => $copy['typed'] && $copy['status'] === 'ON_LOAN',   // a wrong number could return someone else's book
+        'kind' => 'found',
         'question' => $copy['status'] === 'ON_LOAN' ? "Check in {$copy['title']} ({$copy['call_no']}) for {$scan['loan']['first_name']} {$scan['loan']['last_name']}?" : '',
     ]];
 }
@@ -126,6 +129,11 @@ function scan_for_return(array $staff, string $text, array $basket): array
         return ['error' => 'Already scanned.'];
     }
 
+    // A book that isn't out was read inside or turned up somewhere: it is handled like a sweep (CLAUDE.md 5.5).
+    if ($copy['status'] !== 'ON_LOAN') {
+        return scan_for_sweep($staff, $text, $basket);
+    }
+
     $scan = return_scan($staff, $copy);
     if (isset($scan['refuse'])) {
         return ['error' => "{$copy['call_no']}: {$scan['refuse']}"];
@@ -138,5 +146,39 @@ function scan_for_return(array $staff, string $text, array $basket): array
         'detail' => "{$scan['loan']['first_name']} {$scan['loan']['last_name']}. " . ucfirst(late_text(late_days($scan['loan']['due_at'], time()))),
         'late' => ucfirst(late_text(late_days($scan['loan']['due_at'], time()))),
         'typed' => $copy['typed'],   // the screen asks for a confirmation
+        'kind' => 'loan',
     ]];
+}
+
+/** The member's penalties that are running now, with what the desk can do about them. */
+function member_penalties(int $userId): array
+{
+    return rows_of(
+        "SELECT p.penalty_id, p.type, p.reason, p.ends_at, b.title, c.call_no, c.listed_price
+         FROM dbo.libsys_penalties AS p
+         LEFT JOIN dbo.libsys_loans AS l ON l.loan_id = p.loan_id
+         LEFT JOIN dbo.libsys_book_copies AS c ON c.copy_id = l.copy_id
+         LEFT JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
+         WHERE p.user_id = ? AND p.status = 'ACTIVE'
+           AND (p.type NOT IN ('SUSPENSION','REQUEST_PAUSE') OR p.ends_at > GETDATE())
+           AND (p.type <> 'STRIKE' OR p.created_at >= DATEADD(DAY, -CAST(? AS INT), GETDATE()))
+         ORDER BY p.created_at DESC",
+        [$userId, setting_int('strike_window_days')]
+    );
+}
+
+/** Penalties as the desk panel shows them. Replacements can be settled here by a librarian. */
+function penalty_panel(array $staff, array $member, bool $canAct): array
+{
+    $canPay = $member['member_type'] === 'OUTSIDER' && setting('allow_lost_book_payment') === '1';
+
+    return array_map(fn(array $row): array => [
+        'id' => $row['penalty_id'],
+        'type' => label_of($row['type']),
+        'text' => $row['title'] !== null ? "{$row['title']} ({$row['call_no']}). {$row['reason']}" : $row['reason'],
+        'until' => $row['ends_at'] === null ? '' : ($row['type'] === 'REPLACEMENT' ? 'Replace by ' : 'Until ') . format_date($row['ends_at']),
+        'can_replace' => $canAct && $row['type'] === 'REPLACEMENT',
+        'pay' => $canAct && $canPay && $row['type'] === 'REPLACEMENT' && (float) $row['listed_price'] > 0
+            ? ['price' => $row['listed_price'], 'text' => format_money($row['listed_price'])] : null,
+    ], member_penalties($member['user_id']));
 }

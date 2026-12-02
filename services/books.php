@@ -11,8 +11,8 @@ const BOOK_GONE = ['' => 'This book no longer exists.'];
 // Reading
 // ---------------------------------------------------------------------------
 
-/** With $isPublic: no barcode search, and only books that have a copy. */
-function list_books(string $search, int $categoryId, int $page, bool $isPublic = false, bool $isNewestFirst = false): array
+/** The WHERE part of a book list and its values. With $isPublic: no barcode search, and only books that have a copy. */
+function book_filter(string $search, int $categoryId, bool $isPublic): array
 {
     $where = 'b.deleted_at IS NULL';
     $params = [];
@@ -34,13 +34,22 @@ function list_books(string $search, int $categoryId, int $page, bool $isPublic =
         $params[] = $categoryId;
     }
 
+    return [$where, $params];
+}
+
+/** One page of books. */
+function list_books(string $search, int $categoryId, int $page, bool $isPublic = false, bool $isNewestFirst = false): array
+{
+    [$where, $params] = book_filter($search, $categoryId, $isPublic);
+
     return page_of(
-        "b.book_id, b.category_id, b.title, b.isbn, b.resource_type, g.code,
+        "b.book_id, b.category_id, b.title, b.isbn, b.resource_type, b.cover_url, g.code,
          (SELECT STRING_AGG(a.name, ', ') WITHIN GROUP (ORDER BY a.name) FROM dbo.libsys_book_authors AS x JOIN dbo.libsys_authors AS a ON a.author_id = x.author_id WHERE x.book_id = b.book_id) AS authors,
          (SELECT COUNT(*) FROM dbo.libsys_book_copies AS c WHERE c.book_id = b.book_id AND c.deleted_at IS NULL) AS copies,
          (SELECT COUNT(*) FROM dbo.libsys_book_copies AS c WHERE c.book_id = b.book_id AND c.deleted_at IS NULL AND c.status = 'AVAILABLE') AS available",
         "dbo.libsys_books AS b JOIN dbo.libsys_categories AS g ON g.category_id = b.category_id WHERE $where",
-        $isNewestFirst ? 'CAST(b.created_at AS DATE) DESC, CHECKSUM(b.title), b.book_id' : 'b.title, b.book_id',
+        $isNewestFirst ? 'CAST(b.created_at AS DATE) DESC, CHECKSUM(b.title), b.book_id'
+            : sort_order(['title' => 'b.title', 'authors' => 'authors', 'category' => 'g.code', 'type' => 'b.resource_type', 'available' => 'available'], 'b.title, b.book_id', 'b.book_id'),
         $params,
         $page
     );
@@ -52,7 +61,7 @@ function find_book(int $bookId, bool $lock = false): ?array
 
     return row_of(
         "SELECT b.book_id, b.isbn, b.category_id, b.title, b.subtitle, b.publisher, b.published_year, b.language, b.pages,
-                b.description, b.resource_type, b.google_volume_id, g.code, g.name AS category
+                b.description, b.resource_type, b.google_volume_id, b.cover_url, g.code, g.name AS category
          FROM dbo.libsys_books AS b $hint
          JOIN dbo.libsys_categories AS g ON g.category_id = b.category_id
          WHERE b.book_id = ? AND b.deleted_at IS NULL",

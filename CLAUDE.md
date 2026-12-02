@@ -31,7 +31,7 @@ decides where each book goes, and reminders go out on their own.
 | **Member: outsider** | Anyone from outside LRN with an account | Same as an employee, but borrowing needs an active paid membership, up to 2 books |
 | **Librarian** | Staff at the front desk | Checkouts, pickups, returns, cash payments, clearing the hold shelf, penalties, adding books, reports |
 | **Shelf assistant** | Staff on the floor | Pull runs, sweeps, reshelving runs, daily shelf checks, helping readers find books, returns when the librarian is away, checkouts for other staff |
-| **Admin** | System owner (IT) | Everything, plus user management, roles, settings, audit logs, waivers |
+| **Admin** | System owner (IT) | User management, roles, the policies (settings), audit logs, waivers. Library work is the librarian's; the admin can still open those pages |
 | **System** | The nightly job and the rule checks | Reminders, expiries, Lost marking, receipts, rule checks |
 
 Staff are LRN employees too, so they can **borrow like an employee member** on the same account (Section 5.1).
@@ -66,7 +66,7 @@ There is **no return box**. Borrowed books are only accepted at the desk, by a p
 | Nightly job | A PHP script run by Windows Task Scheduler |
 | Book data | Google Books API, ISBN lookup: `GET https://www.googleapis.com/books/v1/volumes?q=isbn:<isbn>`. Books can always be typed in by hand instead |
 | Desk hardware | One USB 2D barcode scanner. It reads book barcodes and the QR code on a phone screen, and types into the page like a keyboard |
-| Floor hardware | Any phone or tablet with a browser. Staff tap or type call numbers. **No camera scanning** (it needs HTTPS) |
+| Floor hardware | Any phone or tablet with a browser. Staff tap or type call numbers. The desk has a "Scan with a camera" box for a phone or tablet (browsers with BarcodeDetector, on https:// or localhost); the USB scanner stays the main way |
 | Optional | Node / Express / Hono, only if really needed (YAGNI) |
 
 - Phones must reach the PC over the local network, not `localhost`. Outsiders using it from home would need real hosting, which is outside the demo.
@@ -169,17 +169,17 @@ index.php     → public landing page
 - A request reserves a copy already at the hold shelf first, then one on a shelf, then one on the Just returned shelf.
 - Closing a REPLACEMENT (received, paid, found or waived) also closes its HR referral or membership cancellation. HR is told when a referral closes.
 - A membership is sold at the price the librarian saw. If it changed meanwhile, the sale stops.
-- The QR code is made by our own `services/qr.php` (no library). It is signed with `qr_key` from the config.
+- The QR code is made by our own `services/qr.php` (no library). It is signed with `qr_key` from the config, or, when that is not set, with a key the library makes once in `storage/card.key` (git-ignored, never served). Each member also has a card number, part of their public id.
 
 ### 4.6 Floor work, shelf assistant
-- **Sweep** is a tab of the desk. **Reshelve** lists the Just returned shelf with everything ticked: untick what isn't there. **Shelf checks** show an out list ("It is here") and the numbers that should be there (tap one only if it's gone). A wrong tap is undone with "It is here".
-- Pull runs, sweeps, reshelving runs, daily shelf checks, Mark missing (Section 5). On the floor they tap or type call numbers. At the desk they scan.
+- **Sweeps** are part of **Return** at the desk: a book that isn't out counts as read inside. **Reshelve** is a checklist of the Just returned shelf at the end of the day: tick each book as it goes in; Finish marks the unticked ones missing and shows a summary. **Shelf checks** are a checklist of every copy that should be on the shelf; Finish marks the unticked ones missing and shows a summary, and every check is kept in a history table.
+- Requests (the old pull run), sweeps, reshelving runs, daily shelf checks, Mark missing (Section 5). On the floor they tap or type call numbers. At the desk they scan.
 
 ### 4.7 Memberships and transactions, outsiders
 - Plans, online payment through PayMongo, cash at the desk, void with a reason. A Transactions page for staff.
 
 ### 4.8 Penalties, librarian / admin
-- Active and past penalties per member. Mark a replacement received. **Waive with a reason** (admin only, never their own, written to the audit log).
+- Active and past penalties per member. Mark a replacement received. **Waive with a reason** (librarian on the Members page, admin on the user page; never their own; written to the audit log). Members shows every account's suspensions, strikes and other penalties.
 
 ### 4.9 Audit logs, admin
 - **Every** create, update, delete, login, logout, failed login, request, cancel, expiry, checkout, return, renew, payment, ID check, pull run, sweep, reshelving run, shelf check, Mark missing, Mark lost, withdraw, void and waive.
@@ -210,7 +210,7 @@ index.php     → public landing page
 - Reminders from the nightly job carry a `dedupe_key`, so a catch-up run never sends the same one twice.
 
 ### 4.13 Labels and reports, librarian / admin (phase 3)
-- **Labels**: print spine labels and barcodes for chosen copies.
+- **Labels**: print spine labels with a QR code of the barcode number (the desk scanner reads 2D codes) for chosen copies.
 - **Reports**: overdue books, missing and lost books, most used books, loans per month, payments per day.
 
 ---
@@ -240,7 +240,7 @@ to be heard first). Outsiders only pay for memberships, and may pay a lost book'
 ### 5.2 Requests and pickup
 
 1. **Request**: the member picks books online. In one database transaction the system reserves a specific available copy of each (copy and loan become REQUESTED). The copy's `place` doesn't change, so staff know where to find it. If the member has an open borrowing, the request adds to it.
-2. **Pull runs** (shelf assistant, 8:00, 13:00, 16:00): the list on the phone is sorted by place, then call number: the shelves, then the Just returned shelf. Books already on the hold shelf are listed last, for the desk. Tick each book taken. If a copy isn't in its place, **look on the tables and carts first**, then tap "Not found": that copy becomes MISSING and the system reserves another available copy. If there is none, that book is **declined with a reason** (no warning to the member). Other books in the request still go ahead.
+2. **Approval** (shelf assistant or librarian, 8:00, 13:00, 16:00, on the Requests page): three tables by place, in walking order (the shelves, the Just returned shelf, the hold shelf), each with who asked and when. **Approve** when the book is in hand: it goes to the hold shelf (step 3). **Decline** (Not found) after looking on the tables and carts too: that copy becomes MISSING and the request is DECLINED with the reason "Not found on the shelf". A request shows as Completed once its book is returned.
 3. At the desk, scan the books and tap **Done**: the books become ON_HOLD, place HOLD_SHELF, `pickup_by` is set to 3 days later, and the member gets "Ready at the desk until <date>". If a request was cancelled in the meantime, the screen says "Put on the Just returned shelf".
 4. The librarian keeps them on the **hold shelf** behind the desk, sorted by call number. Only staff touch held books.
 5. **Pickup**: the member shows their QR code, the screen lists their books by call number, the librarian takes them from the hold shelf and scans each one. The rule checks run again. The first checkout of a borrowing sets its due date. Receipt right away.
@@ -289,7 +289,7 @@ Signs: at the carts, "For books read here only. Borrowed books must be returned 
 ### 5.5 Reading inside and sweeps
 
 - Anyone can read inside for free, no account and no sign-in. Leave books on a table or a drop-off cart. Please don't reshelve.
-- **Sweeps** (shelf assistant, 13:00 and closing): collect books nobody is using, bring them to the desk and scan each one.
+- **Sweeps** (shelf assistant, 13:00 and closing): collect books nobody is using, bring them to the desk and scan each one under **Return** (there is no separate Sweep tab).
 
 | Copy's status when scanned | What happens |
 |---|---|
@@ -304,10 +304,10 @@ Inside use is counted per book, never per person.
 
 ### 5.6 Reshelving runs
 
-- Shelf assistant at 9:00 and 16:00, or earlier when the Just returned shelf passes 30 books (setting).
+- Shelf assistant at the end of the day, or earlier when the Just returned shelf passes 30 books (setting).
 1. Open Reshelve. It lists every copy with place JUST_RETURNED by call number (BAKE 3, BAKE 12, COOK 41...).
 2. Load the cart one code section at a time and put each book into its numbered gap.
-3. Tap Finish: every ticked book gets place SHELF. Untick any book that isn't there (a reader may have it); it stays on the list.
+3. Tap Finish: every ticked book gets place SHELF. Every unticked book is marked **MISSING** (it wasn't on the Just returned shelf), and a summary shows how many were there and the details of each missing one.
 - Flags on the list: **Reserved** (take it to the desk), **Already on shelf** (a reader reshelved it; tap and its place becomes SHELF). A book still on the list after two runs is flagged on its shelf's next check (`reshelve_skips`).
 - No scanning in a run: the call number says exactly where each book goes, and the next shelf check catches anything missed.
 
@@ -325,7 +325,7 @@ Inside use is counted per book, never per person.
 | A book from the out list, on the shelf | Just returned → tap, its place becomes SHELF. Missing → tap, found. **On loan or Lost → take it to the desk and scan it** (a wrong tap could return someone else's book) | RECOVERED |
 | Two books out of order | Swap them | (not saved) |
 
-4. Tap Finish. Only problems are saved. Everything else counts as present.
+4. Tap Finish. Every copy that should be there and wasn't ticked becomes MISSING. A summary shows the results, and the check stays in the history.
 - A **full scan inventory** of every shelf happens once a year at the desk, or for a shelf that keeps having problems.
 
 ### 5.8 Missing, Lost, damage and withdrawal
@@ -366,7 +366,7 @@ Inside use is counted per book, never per person.
 | Not settled after 30 days | Employees: **referred to HR** by email (anything after that is HR's process, outside the system). Outsiders: **membership cancelled**. The REPLACEMENT **stays ACTIVE** | HR_REFERRAL, MEMBERSHIP_CANCELLED |
 
 - Every penalty is a row in `libsys_penalties`, is written to `libsys_audit_logs`, and the member gets a PENALTY_ISSUED message.
-- Admin can **waive** any penalty with a required reason, e.g. a staff mistake shown in the audit log. **Waived strikes never count.** If waived strikes had already caused the 90-day suspension, the admin waives that too.
+- A librarian or the admin can **waive** any penalty with a required reason, e.g. a staff mistake shown in the audit log. **Waived strikes never count.** If waived strikes had already caused the 90-day suspension, the admin waives that too.
 - Suspensions, pending replacements and HR referrals stop new borrowing, requests and adding books. They don't stop renewing.
 - A REPLACEMENT is **settled** when the book is replaced, paid for (outsiders), found, or waived. Settling it also closes its HR_REFERRAL.
 - After MEMBERSHIP_CANCELLED an outsider **can't buy a new membership until the REPLACEMENT is settled**, so nobody can lose a book and rejoin for ₱100.
@@ -406,7 +406,7 @@ penalty and the hold moves to a new borrowing. She picks it up on Dec 16, and it
 - **Call number** = code + number, e.g. **COOK 41**. Each copy gets the lowest free number in its category that fits a shelf range, so numbers of withdrawn copies are reused and a gap almost always means "out" or "missing". Each copy has its own number.
 - The number is saved on its own (`copy_no`) for sorting, so COOK 3 comes before COOK 12. `call_no` is the full text for people and scanning. One helper writes both.
 - **Shelf ranges** are saved (`start_no`, `end_no`) and can't overlap within a category. The system picks the shelf from the number. When no range has room, it asks for a new shelf or a longer range.
-- **Spine label**: code on top, number below. **Barcode** (accession number) on the outside back cover, near the top of the spine, so it scans without opening the book.
+- **Spine label**: code on top, number below. **QR code** of the barcode (accession) number on the outside back cover, near the top of the spine, so it scans without opening the book.
 - **Shelf signs** show the code and range. Leave about a quarter of every shelf empty for new books.
 - The barcode is the copy's identity for scanning. The call number is its place, for people.
 
@@ -634,6 +634,7 @@ We do **not** use real LRN data, so all data is mock. `php database/seed_mock_da
 - [ ] Time a walk-in loan and a return, paper logbook vs the mockup, for the presentation
 - [x] Write `README.md` and `DEMO.md` (Dec 1)
 - [x] Redesign (Dec 1): black, white and the logo pink. Guests get a landing page, readers a top bar, staff a side menu. The choices are in `mockups/`
+- [x] Reader side redesigned (Dec 2): glass top bar, animated landing page, one-page catalog with filters, book page with a request box, log in and sign up, library card, borrowing history, membership with payments. No browser alert or confirm boxes anywhere
 - [x] Tests moved into `tests/` (Dec 1). Run `php tests/run.php` after every change, when nobody is using the app
 - [ ] Create the public GitHub repo with README + this file
 - [ ] Presentation and feedback from seniors
@@ -693,6 +694,13 @@ real hosting, real company databases.
 - Required component files share variables with the page, so prefix their own variables (e.g. `$nav...`).
 - No inline scripts or styles: the Content-Security-Policy blocks them.
 - Icons are our own (`icon()`). Styles and scripts are linked with `asset()`. Company images are in `assets/brand/` (git-ignored), and pages must work without them (`brand_image()`).
+- Never `alert()` or `confirm()`. `scripts/ui.js` (on every page) gives `askFirst()` (a question box) and `toast()`, shows field checks under each field, and turns `?done=` messages into toasts. Forms ask first with `data-confirm`, `data-confirm-yes` and `data-confirm-danger`. Boxes on a page are `<dialog class="sheet">`, opened with `command="show-modal" commandfor="..." data-open="..."`.
+- **Every table has search, filtering, sorting and pages.** Long lists are paged by the server: `page_of()` with `sort_order()` in the service, `sort_header()` for the headings and `pagination()` under it, and the table gets `data-server`. A table the server sends whole gets `class="data-table"` and `ui.js` adds search, sorting and pages; mark a column `data-filter` for a filter box, a table `data-plain` to skip it. Give each cell a `data-label` so the table turns into cards on phones.
+- Book covers are uploaded on the book page (`services/covers.php`, JPEG, PNG or WebP up to 2 MB, checked by content) into `assets/covers/` (git-ignored); `book_cover()` shows the picture, or draws one. Authors have no page of their own: they are typed on the book form.
+- Staff have no top bar: the side menu (`components/sidebar.php`) holds everything, by role: Library work, Collection, Administration (admin only) and Customer (staff borrow like members). There is no Penalties, Reports, Locations or Pull run page anymore: reports are on the dashboard, replacements and lost-book cash are settled in the desk's member panel, waivers on the admin's user page, requests on `pages/requests.php`.
+- Prefer buttons over links: Back buttons (`data-back`), action buttons. Plain links are for things like "Create an account" or "Forgot password?".
+- Readers browse on their dashboard; `pages/history.php` is "My borrowing" (rows open a details box), `pages/profile.php` changes the name (outsiders only) and password. The email can't be changed there yet.
+- The landing page is `index.php` (guests and readers), the catalog is `pages/catalog.php` (all books on one page, filtered in the browser, `?search=` and `?category=` still work without JavaScript). Readers also have `pages/history.php`.
 - Put rule checks in `services/` and reuse them everywhere (DRY).
 - When delivering files, say clearly which files are NEW vs EDITED, the exact folder each goes in, and whether a DB change (migration) is needed.
 - Tests: start with `tests/helpers/support.php` (rules) or `client.php` (pages), use `begin_test()` and roll back. Their data is the mock data, never real people.

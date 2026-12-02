@@ -58,7 +58,7 @@ function list_definitions(): array
                 (SELECT COUNT(*) FROM dbo.libsys_book_copies AS c WHERE c.shelf_id = x.shelf_id AND c.deleted_at IS NULL) AS copies",
             'from' => 'dbo.libsys_shelves AS x JOIN dbo.libsys_categories AS g ON g.category_id = x.category_id JOIN dbo.libsys_locations AS l ON l.location_id = x.location_id',
             'order' => 'g.code, x.start_no', 'search' => ['x.code', 'x.name', 'g.code'],
-            'show' => ['code' => 'Code', 'name' => 'Name', 'sign' => 'Sign', 'location' => 'Location', 'copies' => 'Copies'],
+            'show' => ['code' => 'Code', 'name' => 'Name', 'sign' => 'Sign', 'copies' => 'Copies'],
             'fields' => [
                 'code' => ['Shelf code', 'text', 'max' => 20],
                 'name' => ['Name', 'text', 'max' => 100],
@@ -103,7 +103,9 @@ function list_definitions(): array
 
 function list_definition(string $name): ?array
 {
-    return list_definitions()[$name] ?? null;
+    // Locations and authors have no page of their own anymore: the library is one room, and authors are
+    // typed on the book form (an author nobody uses any more simply isn't shown).
+    return in_array($name, ['locations', 'authors'], true) ? null : (list_definitions()[$name] ?? null);
 }
 
 // ---------------------------------------------------------------------------
@@ -120,7 +122,9 @@ function list_items(array $list, string $search, int $page): array
         $params = array_fill(0, count($list['search']), like_text($search));
     }
 
-    return page_of($list['columns'], "{$list['from']} WHERE $where", $list['order'], $params, $page);
+    $sorts = array_combine(array_keys($list['show']), array_keys($list['show']));   // the shown columns, by their names in the SELECT
+
+    return page_of($list['columns'], "{$list['from']} WHERE $where", sort_order($sorts, $list['order'], $list['order']), $params, $page);
 }
 
 function find_item(array $list, int $id, bool $lock = false): ?array

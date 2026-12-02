@@ -19,7 +19,7 @@ function list_employees(string $search, int $page): array
          JOIN dbo.libsys_departments AS d ON d.department_id = e.department_id
          LEFT JOIN dbo.libsys_users AS u ON u.employee_id = e.employee_id AND u.deleted_at IS NULL
          WHERE $where",
-        'e.employee_no',
+        sort_order(['number' => 'e.employee_no', 'name' => 'e.last_name, e.first_name', 'department' => 'd.name', 'status' => 'e.is_active'], 'e.employee_no', 'e.employee_no'),
         $params,
         $page
     );

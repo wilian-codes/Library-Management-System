@@ -1,8 +1,9 @@
 <?php
-// Adds a book, or changes one when ?id=... is given.
+// Adds a book, or changes one when ?id=... is given: its details, cover picture, copies and labels.
 require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/copies.php';
 require __DIR__ . '/../components/field.php';
+require __DIR__ . '/../components/book_card.php';
 
 require_role('LIBRARIAN');
 
@@ -23,60 +24,131 @@ require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <p><a href="<?= e(url('pages/books.php')) ?>">All books</a></p>
-        <h1><?= e($title) ?></h1>
+    <main class="page">
+        <div class="page-top">
+            <a class="button light" href="<?= e(url('pages/books.php')) ?>" data-back><?= icon('go') ?>All books</a>
+        </div>
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Collection</p>
+                <h1><?= e($title) ?></h1>
+                <p class="muted"><?= $isNew ? 'Type the ISBN to fill the rest from Google Books, or type everything in.' : e("{$book['category']} · " . count($activeCopies) . (count($activeCopies) === 1 ? ' copy' : ' copies')) ?></p>
+            </div>
+            <?php if (!$isNew): ?>
+                <div class="actions">
+                    <a class="button light" href="<?= e(url("pages/catalog_book.php?id={$book['book_id']}")) ?>"><?= icon('find') ?>See it as readers do</a>
+                    <?php if ($activeCopies): ?>
+                        <a class="button" href="<?= e(url('pages/labels.php?copies=' . rawurlencode(implode("\n", array_column($activeCopies, 'call_no'))))) ?>"><?= icon('tag') ?>Print labels</a>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+        </section>
         <?php done_message(); ?>
 
-        <form class="card form" method="post" data-api="<?= e(url('api/books.php')) ?>">
-            <h2>Book</h2>
-            <?= csrf_field() ?>
-            <input type="hidden" name="action" value="<?= $isNew ? 'create' : 'update' ?>">
-            <input type="hidden" name="id" value="<?= e($value('book_id')) ?>">
-            <input type="hidden" name="google_volume_id" value="<?= e($value('google_volume_id')) ?>">
-            <?php field('isbn', 'ISBN (type or scan it, optional)', $value('isbn'), max: 20, required: false); ?>
-            <button id="lookup" class="plain" type="button" data-url="<?= e(url('api/isbn.php')) ?>">Fill from Google Books</button>
-            <p id="lookup_note" role="status"></p>
-            <?php
-            field('title', 'Title', $value('title'), max: 300);
-            field('subtitle', 'Subtitle', $value('subtitle'), max: 300, required: false);
-            textarea_field('authors', 'Authors, one per line', $isNew ? '' : implode("\n", book_author_names($book['book_id'])), max: 2100);
-            select_field('category_id', 'Category', category_options(), $value('category_id'));
-            ?>
-            <?php if ($activeCopies): ?>
-                <label class="check"><input type="checkbox" name="relabel" value="1"> If I change the category, I will reprint the labels</label>
-            <?php endif; ?>
-            <?php
-            select_field('resource_type', 'Type', options_of(RESOURCE_TYPES), $isNew ? 'BOOK' : $value('resource_type'));
-            field('publisher', 'Publisher', $value('publisher'), max: 200, required: false);
-            field('published_year', 'Year', $value('published_year'), type: 'number', required: false);
-            field('language', 'Language', $value('language'), max: 20, required: false);
-            field('pages', 'Pages', $value('pages'), type: 'number', required: false);
-            textarea_field('description', 'Description', $value('description'), 6);
-            ?>
-            <button type="submit">Save</button>
-        </form>
+        <div class="edit-layout">
+            <form class="card" method="post" data-api="<?= e(url('api/books.php')) ?>">
+                <h2>Book details</h2>
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="<?= $isNew ? 'create' : 'update' ?>">
+                <input type="hidden" name="id" value="<?= e($value('book_id')) ?>">
+                <input type="hidden" name="google_volume_id" value="<?= e($value('google_volume_id')) ?>">
+                <div class="isbn-row">
+                    <div><?php field('isbn', 'ISBN (type or scan it, optional)', $value('isbn'), max: 20, required: false); ?></div>
+                    <button id="lookup" class="small-button" type="button" data-url="<?= e(url('api/isbn.php')) ?>"><?= icon('find') ?>Fill from Google Books</button>
+                </div>
+                <p id="lookup_note" class="hint" role="status"></p>
+                <?php
+                field('title', 'Title', $value('title'), max: 300);
+                field('subtitle', 'Subtitle', $value('subtitle'), max: 300, required: false);
+                textarea_field('authors', 'Authors, one per line', $isNew ? '' : implode("\n", book_author_names($book['book_id'])), max: 2100);
+                ?>
+                <div class="pair">
+                    <div><?php select_field('category_id', 'Category', category_options(), $value('category_id')); ?></div>
+                    <div><?php select_field('resource_type', 'Type', options_of(RESOURCE_TYPES), $isNew ? 'BOOK' : $value('resource_type')); ?></div>
+                </div>
+                <?php if ($activeCopies): ?>
+                    <label class="check"><input type="checkbox" name="relabel" value="1"> If I change the category, I will reprint the labels</label>
+                <?php endif; ?>
+                <div class="pair">
+                    <div><?php field('publisher', 'Publisher', $value('publisher'), max: 200, required: false); ?></div>
+                    <div><?php field('published_year', 'Year', $value('published_year'), type: 'number', required: false); ?></div>
+                    <div><?php field('language', 'Language', $value('language'), max: 20, required: false); ?></div>
+                    <div><?php field('pages', 'Pages', $value('pages'), type: 'number', required: false); ?></div>
+                </div>
+                <?php textarea_field('description', 'Description', $value('description'), 5); ?>
+                <button type="submit"><?= icon('check') ?><?= $isNew ? 'Add the book' : 'Save' ?></button>
+            </form>
+
+            <div class="stack">
+                <?php if ($isNew): ?>
+                    <section class="card">
+                        <h2>Next</h2>
+                        <p class="muted">After saving, add its cover picture and its copies here. Each copy gets its call number, shelf and barcode on its own.</p>
+                    </section>
+                <?php else: ?>
+                    <section class="card cover-card">
+                        <h2>Cover picture</h2>
+                        <div class="cover-preview"><?php book_cover($book); ?></div>
+                        <form method="post" enctype="multipart/form-data" data-api="<?= e(url('api/books.php')) ?>">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="cover">
+                            <input type="hidden" name="id" value="<?= e($book['book_id']) ?>">
+                            <label for="cover">A JPEG, PNG or WebP picture, at most 2 MB</label>
+                            <input id="cover" name="cover" type="file" accept="image/jpeg,image/png,image/webp" required>
+                            <button type="submit"><?= icon('pen') ?>Upload</button>
+                        </form>
+                        <?php if (cover_src($book['cover_url']) !== null): ?>
+                            <form method="post" data-api="<?= e(url('api/books.php')) ?>" data-confirm="Take the picture off? A cover is drawn again." data-confirm-yes="Take it off">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="cover_delete">
+                                <input type="hidden" name="id" value="<?= e($book['book_id']) ?>">
+                                <button class="small-button" type="submit">Take the picture off</button>
+                            </form>
+                        <?php endif; ?>
+                    </section>
+
+                    <form class="card" method="post" data-api="<?= e(url('api/copies.php')) ?>">
+                        <h2>Add copies</h2>
+                        <p class="muted">The call number, shelf and barcode are chosen on their own. New copies go to the Just returned shelf.</p>
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="add">
+                        <input type="hidden" name="book_id" value="<?= e($book['book_id']) ?>">
+                        <div class="pair">
+                            <div><?php field('count', 'How many', '1', type: 'number'); ?></div>
+                            <div><?php select_field('condition', 'Condition', options_of(COPY_CONDITIONS), 'NEW'); ?></div>
+                            <div><?php field('listed_price', 'Listed price in pesos', max: 9, required: false); ?></div>
+                            <div><?php field('acquired_at', 'Date acquired', type: 'date', required: false); ?></div>
+                        </div>
+                        <?php field('accession_no', 'Barcode (leave empty to make one)', max: 30, required: false); ?>
+                        <button type="submit"><?= icon('check') ?>Add</button>
+                    </form>
+                <?php endif; ?>
+            </div>
+        </div>
 
         <?php if (!$isNew): ?>
             <section class="card">
-                <h2>Copies</h2>
+                <h2>Copies <span class="count-pill"><?= e(count($activeCopies)) ?></span></h2>
                 <?php if (!$copies): ?>
-                    <p>No copies yet.</p>
+                    <div class="empty"><span class="disc"><?= icon('tag') ?></span><p>No copies yet. Add them above.</p></div>
                 <?php else: ?>
-                    <table>
-                        <thead><tr><th>Call number</th><th>Barcode</th><th>Shelf</th><th>Condition</th><th>Status</th><th>Place</th></tr></thead>
+                    <table class="data-table rows-open">
+                        <thead><tr><th>Call number</th><th>Barcode</th><th>Shelf</th><th data-filter>Condition</th><th data-filter>Status</th><th data-filter>Place</th></tr></thead>
                         <tbody>
                         <?php foreach ($copies as $row): ?>
                             <tr<?= $row['deleted_at'] === null ? '' : ' class="withdrawn"' ?>>
-                                <td><a href="<?= e(url("pages/copy.php?id={$row['copy_id']}")) ?>"><?= e($row['call_no']) ?></a></td>
-                                <td><?= e($row['accession_no']) ?></td>
+                                <td data-label="Call number"><a class="call" href="<?= e(url("pages/copy.php?id={$row['copy_id']}")) ?>"><?= e($row['call_no']) ?></a></td>
+                                <td data-label="Barcode"><?= e($row['accession_no']) ?></td>
                                 <?php if ($row['deleted_at'] === null): ?>
-                                    <td><?= e($row['shelf']) ?></td>
-                                    <td><?= e(label_of($row['condition'])) ?></td>
-                                    <td><?= e(label_of($row['status'])) ?></td>
-                                    <td><?= e(label_of($row['place'])) ?></td>
+                                    <td data-label="Shelf"><?= e($row['shelf']) ?></td>
+                                    <td data-label="Condition"><?= e(label_of($row['condition'])) ?></td>
+                                    <td data-label="Status"><span class="badge <?= $row['status'] === 'AVAILABLE' ? 'ok' : (in_array($row['status'], ['MISSING', 'LOST'], true) ? 'bad' : 'wait') ?>"><?= e(label_of($row['status'])) ?></span></td>
+                                    <td data-label="Place"><?= e(label_of($row['place'])) ?></td>
                                 <?php else: ?>
-                                    <td colspan="4">Withdrawn: <?= e($row['withdraw_reason']) ?></td>
+                                    <td data-label="Shelf">Withdrawn</td>
+                                    <td data-label="Condition"></td>
+                                    <td data-label="Status"><span class="badge">Withdrawn</span></td>
+                                    <td data-label="Place"><?= e($row['withdraw_reason']) ?></td>
                                 <?php endif; ?>
                             </tr>
                         <?php endforeach; ?>
@@ -85,25 +157,11 @@ require __DIR__ . '/../components/header.php';
                 <?php endif; ?>
             </section>
 
-            <form class="card form" method="post" data-api="<?= e(url('api/copies.php')) ?>">
-                <h2>Add copies</h2>
-                <p>The call number and shelf are chosen automatically. New copies go to the Just returned shelf.</p>
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="add">
-                <input type="hidden" name="book_id" value="<?= e($book['book_id']) ?>">
-                <?php
-                field('count', 'How many', '1', type: 'number');
-                select_field('condition', 'Condition', options_of(COPY_CONDITIONS), 'NEW');
-                field('listed_price', 'Listed price in pesos (optional)', max: 9, required: false);
-                field('acquired_at', 'Date acquired (optional)', type: 'date', required: false);
-                field('accession_no', 'Barcode (leave empty to make one)', max: 30, required: false);
-                ?>
-                <button type="submit">Add</button>
-            </form>
-
-            <form class="card" method="post" data-api="<?= e(url('api/books.php')) ?>" data-confirm="Delete this book?">
-                <h2>Delete</h2>
-                <p>Only possible when every copy is withdrawn.</p>
+            <form class="card danger-zone" method="post" data-api="<?= e(url('api/books.php')) ?>" data-confirm="Delete this book? It disappears from the catalog." data-confirm-yes="Delete" data-confirm-danger>
+                <div>
+                    <h2>Delete the book</h2>
+                    <p class="muted">Only possible when every copy is withdrawn.</p>
+                </div>
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="delete">
                 <input type="hidden" name="id" value="<?= e($book['book_id']) ?>">

@@ -42,7 +42,7 @@ function list_users(string $search, string $role, string $status, int $page): ar
          JOIN dbo.libsys_member_types AS t ON t.member_type_id = u.member_type_id
          LEFT JOIN dbo.libsys_employees AS e ON e.employee_id = u.employee_id
          WHERE $where",
-        'u.last_name, u.first_name, u.user_id',
+        sort_order(['name' => 'u.last_name, u.first_name', 'email' => 'u.email', 'role' => 'r.name', 'type' => 't.name', 'status' => 'u.status'], 'u.last_name, u.first_name, u.user_id', 'u.user_id'),
         $params,
         $page
     );
@@ -92,7 +92,7 @@ function user_loans(int $userId): array
 function user_penalties(int $userId): array
 {
     return rows_of(
-        'SELECT TOP 50 type, status, reason, starts_at, ends_at, resolution_note
+        'SELECT TOP 50 penalty_id, type, status, reason, starts_at, ends_at, resolution_note
          FROM dbo.libsys_penalties WHERE user_id = ? ORDER BY starts_at DESC, penalty_id DESC',
         [$userId]
     );

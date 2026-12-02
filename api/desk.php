@@ -2,6 +2,7 @@
 // Everything the desk screen does.
 require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/desk.php';
+require_once __DIR__ . '/../services/penalties.php';
 
 $staff = api_guard('LIBRARIAN', 'SHELF_ASSISTANT');
 $action = clean_text($_POST['action'] ?? '');
@@ -70,11 +71,30 @@ if ($action === 'sweep') {
 }
 
 if ($action === 'return') {
-    $conditions = [];
-    foreach ($copies as $copyId) {
-        $conditions[$copyId] = clean_text($_POST["condition_$copyId"] ?? '');
+    // Books that were out are checked in. The rest (found[]) were read inside or turned up, and are swept.
+    $found = sent_copies($_POST['found'] ?? null);
+    $loans = array_values(array_diff($copies, $found));
+    $receipts = [];
+
+    if ($loans) {
+        $conditions = [];
+        foreach ($loans as $copyId) {
+            $conditions[$copyId] = clean_text($_POST["condition_$copyId"] ?? '');
+        }
+        $result = check_in($staff, $conditions);
+        if (isset($result['error'])) {
+            $answer($result);
+        }
+        $receipts = $result['receipts'] ?? [];
     }
-    $answer(check_in($staff, $conditions));
+    if ($found) {
+        $result = sweep($staff, $found);
+        if (isset($result['error'])) {
+            $answer(['error' => ($loans ? 'The returns are saved, but these were not: ' : '') . $result['error'], 'receipts' => $receipts]);
+        }
+        $receipts = [...$receipts, ...($result['receipts'] ?? [])];
+    }
+    $answer($receipts ? ['receipts' => $receipts] : ['error' => 'Scan a book first.']);
 }
 
 // ---- The rest is for the member being served ----
@@ -107,6 +127,16 @@ switch ($action) {
     case 'membership':
         $result = sell_membership($staff, $userId, record_id($_POST['plan'] ?? null), clean_text($_POST['price'] ?? ''));
         $answer(isset($result['error']) ? $result : $result + $panel());
+
+    case 'replaced':
+    case 'paid':
+        // Only a penalty of the member being served, so a stale screen can't settle someone else's.
+        $penaltyId = record_id($_POST['penalty'] ?? null);
+        if (!in_array($penaltyId, array_column(member_penalties($userId), 'penalty_id'), true)) {
+            $answer(['error' => 'This penalty is not active anymore.']);
+        }
+        $errors = $action === 'replaced' ? replacement_received($staff, $penaltyId) : pay_lost_book($staff, $penaltyId, clean_text($_POST['price'] ?? ''));
+        $answer($errors ? ['error' => implode(' ', $errors)] : ['note' => $action === 'replaced' ? 'Replacement received. Add the new copy on the book page.' : 'Paid. The receipt was sent.'] + $panel());
 
     default:
         fail(400, 'Unknown action.');

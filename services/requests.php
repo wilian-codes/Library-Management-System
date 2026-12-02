@@ -99,9 +99,9 @@ function pull_list(): array
  * The copy isn't in its place, not on a table and not on a cart. It becomes MISSING and the request gets another copy,
  * or is declined. Returns ['error'] or ['note'].
  */
-function request_not_found(array $staff, int $loanId): array
+function request_not_found(array $staff, int $loanId, bool $tryOther = true): array
 {
-    $result = in_transaction(function () use ($staff, $loanId): array {
+    $result = in_transaction(function () use ($staff, $loanId, $tryOther): array {
         $gone = ['error' => 'This request is not waiting anymore.'];
         $userId = row_of('SELECT s.user_id FROM dbo.libsys_loans AS l JOIN dbo.libsys_borrow_sessions AS s ON s.session_id = l.session_id WHERE l.loan_id = ?', [$loanId])['user_id'] ?? null;
         if ($userId === null) {
@@ -119,19 +119,20 @@ function request_not_found(array $staff, int $loanId): array
             ->execute([$copy['copy_id']]);
         audit_log($staff['user_id'], 'MARK_MISSING', 'book_copies', $copy['copy_id'], ['status' => 'REQUESTED', 'place' => $copy['place']], ['status' => 'MISSING', 'reason' => 'pull run']);
 
-        $other = pick_copy($copy['book_id']);
+        $other = $tryOther ? pick_copy($copy['book_id']) : null;
         if ($other !== null) {
             swap_request($staff['user_id'], $loan, $copy, $other);
             return ['note' => "{$copy['call_no']} is marked missing. Pull " . find_copy($other)['call_no'] . ' instead.', 'messages' => []];
         }
 
-        db()->prepare("UPDATE dbo.libsys_loans SET status = 'DECLINED', decline_reason = 'Not found, and no other copy is available' WHERE loan_id = ?")->execute([$loanId]);
+        $why = $tryOther ? 'Not found, and no other copy is available' : 'Not found on the shelf';
+        db()->prepare("UPDATE dbo.libsys_loans SET status = 'DECLINED', decline_reason = ? WHERE loan_id = ?")->execute([$why, $loanId]);
         $messages = [
-            add_notification($userId, 'REQUEST_DECLINED', 'Request declined', "{$copy['title']} could not be found, and no other copy is available."),
+            add_notification($userId, 'REQUEST_DECLINED', 'Request declined', "{$copy['title']} could not be found" . ($tryOther ? ', and no other copy is available.' : ' on the shelf. You can request it again later.')),
             ...close_if_done($loan['session_id'], $userId),
         ];
 
-        return ['note' => "{$copy['call_no']} is marked missing. There is no other copy, so the request was declined.", 'messages' => $messages];
+        return ['note' => "{$copy['call_no']} is marked missing" . ($tryOther ? '. There is no other copy, so the request was declined.' : ' and the request was declined.'), 'messages' => $messages];
     });
 
     email_notifications($result['messages'] ?? []);
@@ -252,4 +253,84 @@ function put_on_hold(array $staff, array $copyIds): array
     unset($result['messages']);
 
     return $result;
+}
+
+// ---------------------------------------------------------------------------
+// The Requests page: staff approve (found) or decline (not found) each online request
+// ---------------------------------------------------------------------------
+
+/** Status filters of the All requests tab: name => [label, SQL]. The SQL is our own. */
+const REQUEST_FILTERS = [
+    '' => ['All', '1 = 1'],
+    'REQUESTED' => ['To approve', "l.status = 'REQUESTED'"],
+    'ON_HOLD' => ['Ready for pickup', "l.status = 'ON_HOLD'"],
+    'BORROWED' => ['Picked up', "l.status = 'BORROWED'"],
+    'RETURNED' => ['Completed', "l.status = 'RETURNED'"],
+    'CLOSED' => ['Declined, cancelled or expired', "l.status IN ('DECLINED','CANCELLED','EXPIRED','LOST')"],
+];
+
+/** Requests waiting for approval, with who asked. Walking order: shelves, the Just returned shelf, the hold shelf. */
+function requests_to_approve(): array
+{
+    return rows_of(
+        "SELECT l.loan_id, l.requested_at, c.call_no, c.place, b.title, s.code AS shelf, u.first_name, u.last_name, t.name AS member_type
+         FROM dbo.libsys_loans AS l
+         JOIN dbo.libsys_borrow_sessions AS bs ON bs.session_id = l.session_id
+         JOIN dbo.libsys_users AS u ON u.user_id = bs.user_id
+         JOIN dbo.libsys_member_types AS t ON t.member_type_id = u.member_type_id
+         JOIN dbo.libsys_book_copies AS c ON c.copy_id = l.copy_id
+         JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
+         JOIN dbo.libsys_categories AS g ON g.category_id = b.category_id
+         JOIN dbo.libsys_shelves AS s ON s.shelf_id = c.shelf_id
+         WHERE l.status = 'REQUESTED'
+         ORDER BY CASE c.place WHEN 'SHELF' THEN 1 WHEN 'JUST_RETURNED' THEN 2 ELSE 3 END, g.code, c.copy_no"
+    );
+}
+
+/** Approved requests waiting on the hold shelf. */
+function requests_ready(): array
+{
+    return rows_of(
+        "SELECT l.loan_id, l.ready_at, l.pickup_by, c.call_no, b.title, u.first_name, u.last_name,
+                CASE WHEN l.pickup_by < CAST(GETDATE() AS DATE) THEN 1 ELSE 0 END AS is_late
+         FROM dbo.libsys_loans AS l
+         JOIN dbo.libsys_borrow_sessions AS bs ON bs.session_id = l.session_id
+         JOIN dbo.libsys_users AS u ON u.user_id = bs.user_id
+         JOIN dbo.libsys_book_copies AS c ON c.copy_id = l.copy_id
+         JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
+         WHERE l.status = 'ON_HOLD'
+         ORDER BY l.pickup_by, c.call_no"
+    );
+}
+
+/** Every online request, one page at a time. */
+function all_requests(string $search, string $status, int $page): array
+{
+    $where = "l.channel = 'ONLINE' AND " . REQUEST_FILTERS[$status][1];
+    $params = [];
+    if ($search !== '') {
+        $where .= " AND (b.title LIKE ? ESCAPE '\\' OR c.call_no LIKE ? ESCAPE '\\' OR u.first_name + ' ' + u.last_name LIKE ? ESCAPE '\\')";
+        array_push($params, like_text($search), like_text($search), like_text($search));
+    }
+
+    return page_of(
+        "l.loan_id, l.status, l.requested_at, l.ready_at, l.borrowed_at, l.returned_at, l.decline_reason, c.call_no, b.title, u.first_name, u.last_name",
+        "dbo.libsys_loans AS l
+         JOIN dbo.libsys_borrow_sessions AS bs ON bs.session_id = l.session_id
+         JOIN dbo.libsys_users AS u ON u.user_id = bs.user_id
+         JOIN dbo.libsys_book_copies AS c ON c.copy_id = l.copy_id
+         JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
+         WHERE $where",
+        sort_order(['book' => 'b.title', 'member' => 'u.last_name, u.first_name', 'requested' => 'l.requested_at', 'status' => 'l.status'], 'l.requested_at DESC, l.loan_id DESC', 'l.loan_id DESC'),
+        $params,
+        $page
+    );
+}
+
+/** The book was found: it goes to the hold shelf and the member is told. Returns ['error'] or ['receipts']. */
+function approve_request(array $staff, int $loanId): array
+{
+    $loan = row_of("SELECT copy_id FROM dbo.libsys_loans WHERE loan_id = ? AND status = 'REQUESTED'", [$loanId]);
+
+    return $loan === null ? ['error' => 'This request is not waiting anymore.'] : put_on_hold($staff, [$loan['copy_id']]);
 }
