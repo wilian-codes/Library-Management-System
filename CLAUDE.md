@@ -586,9 +586,11 @@ Book limits, loan days, renewals and renewal days are in `libsys_member_types`. 
 
 We do **not** use real LRN data, so all data is mock. `php database/seed_mock_data.php` adds it once, with dates counted from the day it runs. Every mock account uses the `seed_password` in `connection/config.php`.
 
+**Starting over**: `php database/reset_mock_data.php` (asks you to type RESET) empties the `libsys_` data tables and runs the seed again. It keeps roles, member types, settings and the two plans (plans and member types get their starting values back; settings keep their current values). Use it when the tests drift: they move the mock rows' dates forward, so mock rows changed by hand in the app (a request picked up, an ID checked) end up with wrong dates and counts. Reset again right before a demo.
+
 - **Books**: pull real metadata once from the Google Books API (pastry, baking, chocolate, food safety, HACCP, leadership, Excel), save as a JSON seed file, insert with a seed script. About 60–100 titles, 1–3 copies each.
 - **Covers**: LRN runs a no-cloud environment, so download covers to `assets/covers/` or use a placeholder.
-- **Categories and codes**: e.g. Baking BAKE, Pastry PSTR, Cooking COOK, Business BUSN, Food safety SAFE. Copies get call numbers in order.
+- **Categories and codes**: e.g. Baking BAKE, Pastry PSTR, Cooking COOK, Business BUSN, Food safety SAFE, with colours (SAFE has none). Copies get call numbers in order.
 - **Shelves**: one or two per category, each with a number range.
 - **Departments** (mock): Production, R&D, Quality Assurance, HR, IT, Finance, Logistics, Sales & Marketing.
 - **Employees** (mock HR list): about 30 rows with fake names and fake numbers. A few inactive.

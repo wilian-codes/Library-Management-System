@@ -64,6 +64,12 @@ You need XAMPP with PHP 8.2, the `pdo_sqlsrv` driver, Microsoft's ODBC driver 17
    php database/seed_mock_data.php
    ```
 
+   To start the mock data over later (it deletes everything done in the app, and asks you to type RESET first):
+
+   ```powershell
+   php database/reset_mock_data.php
+   ```
+
 5. **Serve it.** Put the project in XAMPP's `htdocs`, or link it. From the project folder:
 
    ```powershell

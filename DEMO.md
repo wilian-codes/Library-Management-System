@@ -8,6 +8,7 @@ About 13 minutes, plus questions. It works without a scanner, email or PayMongo.
 - [ ] Start Apache in XAMPP and open the site at the address you will use.
 - [ ] Log in as each demo account once, so passwords don't surprise you: librarian, shelf, admin, Kaye.
 - [ ] Open two browsers, for example Chrome and Edge, so two people can be logged in at once. One browser holds only one login.
+- [ ] Reset the mock data the day before (`php database/reset_mock_data.php`), so the cast below is as described and nothing from rehearsals is left.
 - [ ] Check the cast below. The mock dates count from the day it was seeded, so some people change over time.
 - [ ] Zoom the browser to 125% so people at the back can read it.
 - [ ] Close `config.php`, your email and SSMS. Never show the config on screen.
