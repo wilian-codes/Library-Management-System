@@ -29,7 +29,7 @@ require __DIR__ . '/../components/header.php';
             </div>
             <a class="button" href="<?= e(url('pages/book.php')) ?>"><?= icon('pen') ?>Add a book</a>
         </section>
-        <?php done_message(); ?>
+        <?php done_message('Book'); ?>
 
         <section class="card">
             <div class="section-head">

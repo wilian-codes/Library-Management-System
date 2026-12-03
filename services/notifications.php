@@ -45,7 +45,10 @@ function send_notification_mail(array $row): bool
 {
     [$label, $buttonText, $page] = NOTIFICATION_MAIL[$row['type']] ?? ['', 'Open the library', 'pages/dashboard.php'];
 
-    return send_mail($row['email'], $row['title'], $row['body'], $label, [$buttonText, mail_link($page)]);
+    // The saved message has no greeting (the app shows it under the member's name); the email does.
+    $greeting = isset($row['first_name']) ? "Hello {$row['first_name']},\n\n" : '';
+
+    return send_mail($row['email'], $row['title'], $greeting . $row['body'], $label, [$buttonText, mail_link($page)]);
 }
 
 /** Emails messages that are already saved. A failed email never stops the desk: the in-app message is there. */
@@ -58,7 +61,7 @@ function email_notifications(array $ids): void
     foreach ($ids as $id) {
         try {
             $row = row_of(
-                'SELECT n.type, n.title, n.body, u.email FROM dbo.libsys_notifications AS n JOIN dbo.libsys_users AS u ON u.user_id = n.user_id WHERE n.notification_id = ?',
+                'SELECT n.type, n.title, n.body, u.email, u.first_name FROM dbo.libsys_notifications AS n JOIN dbo.libsys_users AS u ON u.user_id = n.user_id WHERE n.notification_id = ?',
                 [$id]
             );
             if ($row !== null && send_notification_mail($row)) {

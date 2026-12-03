@@ -3,7 +3,7 @@ require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/online_payments.php';
 require __DIR__ . '/../services/dashboard.php';
 require __DIR__ . '/../services/catalog.php';
-require __DIR__ . '/../services/card.php';
+require_once __DIR__ . '/../services/card.php';
 require __DIR__ . '/../components/field.php';
 
 $user = require_login();

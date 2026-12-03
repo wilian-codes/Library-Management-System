@@ -41,7 +41,7 @@ require __DIR__ . '/../components/header.php';
             </div>
             <button type="button" command="show-modal" commandfor="new_user" data-open="new_user"><?= icon('user') ?>Add a user</button>
         </section>
-        <?php done_message(); ?>
+        <?php done_message('Account'); ?>
 
         <section class="card">
             <div class="section-head">

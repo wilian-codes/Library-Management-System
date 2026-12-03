@@ -20,9 +20,9 @@ $pickup = date('M j, Y', strtotime('+3 days'));
 
 // [type, title, body], written the way the app writes them
 $examples = [
-    ['CHECKOUT_RECEIPT', 'Checkout receipt', "Due $due:\nBread: A Baker's Book of Techniques and Recipes (BAKE 1)\nThe Professional Pastry Chef (PSTR 4)"],
-    ['RETURN_RECEIPT', 'Return receipt', "Returned today:\nBread: A Baker's Book of Techniques and Recipes (BAKE 1), on time\nThe Professional Pastry Chef (PSTR 4), 2 days late"],
-    ['PAYMENT_RECEIPT', 'Payment receipt', "Membership, 1 year:\n₱500.00, paid online\nValid until " . date('M j, Y', strtotime('+1 year'))],
+    ['CHECKOUT_RECEIPT', 'Checkout receipt', "Receipt no.: CO-" . date('ymd') . "-000042\nDate: " . date('M j, Y, g:i A') . "\nCard no.: 3F2A-91C0-7B44\nServed by: Lia S.\n\nBooks you borrowed:\n1. Bread: A Baker's Book of Techniques and Recipes (BAKE 1, barcode LIB000001): Due $due\n2. The Professional Pastry Chef (PSTR 4, barcode LIB000031): Picked up, due $due\n\nBooks this time: 2\nBooks out now: 2\nRenewals left: 1\nDue date: $due, 11:59 PM\n\nReturn the books at the desk and wait for your return receipt. Renew online before the due date."],
+    ['RETURN_RECEIPT', 'Return receipt', "Receipt no.: RT-" . date('ymd') . "-000042\nDate: " . date('M j, Y, g:i A') . "\nCard no.: 3F2A-91C0-7B44\nServed by: Lia S.\n\nBooks you returned:\n1. Bread: A Baker's Book of Techniques and Recipes (BAKE 1, barcode LIB000001): On time\n2. The Professional Pastry Chef (PSTR 4, barcode LIB000031): 2 days late\n\nBooks returned: 2\nReturned late: 1\nBooks still out: 0\n\nKeep this receipt. No receipt means not returned."],
+    ['PAYMENT_RECEIPT', 'Payment receipt', "Receipt no.: OR-" . date('ymd') . "-000007\nDate: " . date('M j, Y, g:i A') . "\nCard no.: 3F2A-91C0-7B44\nServed by: Lia S.\n\nWhat you paid for:\n1. Membership, 1 year: " . date('M j, Y') . ' to ' . date('M j, Y', strtotime('+1 year')) . ", ₱500.00\n\nMethod: Cash\nAmount paid: ₱500.00\n\nThank you. You can borrow from today until the membership ends."],
     ['READY_FOR_PICKUP', 'Ready for pickup', "Ready at the desk until $pickup:\nChocolates and Confections (PSTR 12)"],
     ['REQUEST_CANCELLED', 'Request cancelled', "Your membership ended, so this request was cancelled. Renew to request again.\nChocolates and Confections"],
     ['REQUEST_DECLINED', 'Request declined', 'Chocolates and Confections could not be found on the shelf. You can request it again later.'],
@@ -50,7 +50,8 @@ $write = function (string $name, string $html) use ($folder): void {
 echo 'Written to storage/mail/preview:', PHP_EOL;
 foreach ($examples as [$type, $title, $body]) {
     [$label, $buttonText, $page] = NOTIFICATION_MAIL[$type];
-    $write(strtolower($type), mail_html($title, $body, $label, [$buttonText, mail_link($page)], mail_library()));
+    // Emails start with a greeting (services/notifications.php)
+    $write(strtolower($type), mail_html($title, "Hello Ana,\n\n$body", $label, [$buttonText, mail_link($page)], mail_library()));
 }
 
 $link = mail_link('auth/verify_email.php?token=example');

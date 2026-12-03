@@ -43,9 +43,9 @@ require __DIR__ . '/../components/header.php';
                     </nav>
                 </div>
                 <?php if ($isList): ?>
-                    <form method="get" class="label-form">
+                    <form method="get" class="inline-form label-form">
                         <input type="hidden" name="by" value="list">
-                        <?php textarea_field('copies', 'Call numbers or barcodes, one per line (e.g. PSTR 1 or LIB000025)', $text, 4, 4000); ?>
+                        <div><?php textarea_field('copies', 'Call numbers or barcodes, one per line (e.g. PSTR 1 or LIB000025)', $text, 4, 4000); ?></div>
                         <button type="submit"><?= icon('find') ?>Show the labels</button>
                     </form>
                 <?php else: ?>

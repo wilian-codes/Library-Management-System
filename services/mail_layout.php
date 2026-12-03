@@ -29,9 +29,31 @@ function mail_button(string $label, string $url): string
 HTML;
 }
 
+/** The button at the end of a message: optional, since the email already says everything. Quieter than a needed link. */
+function mail_soft_button(string $label, string $url): string
+{
+    $label = mail_escape($label);
+    $href = mail_escape($url);
+
+    return <<<HTML
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 0;border-top:1px solid #ece8ea"><tr><td style="padding-top:18px">
+<p style="margin:0 0 10px;color:#645d64;font-size:13px;line-height:1.5">Everything is in this email. If you want, you can also see it on the library website:</p>
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:999px;border:1px solid #cfc6cb;background:#ffffff">
+<a href="$href" style="display:inline-block;padding:10px 20px;border-radius:999px;color:#18151a;font-weight:600;font-size:14px;text-decoration:none">$label</a>
+</td></tr></table>
+</td></tr></table>
+HTML;
+}
+
+/** "Receipt no.: CO-261203-000042": a short name, a colon, a value. */
+function is_mail_pair(string $line): bool
+{
+    return preg_match('/^[^:]{1,24}: \S/u', $line) === 1 && !is_mail_link($line);
+}
+
 /**
  * One paragraph of the plain text. "Due Dec 16:" followed by lines becomes a heading with a list,
- * which is how receipts are written.
+ * and lines that are all "Name: value" become a table of two columns. That is how receipts are written.
  */
 function mail_paragraph(string $paragraph, string $buttonText): string
 {
@@ -39,6 +61,18 @@ function mail_paragraph(string $paragraph, string $buttonText): string
 
     if (count($lines) === 1 && is_mail_link($lines[0])) {
         return mail_button($buttonText, $lines[0]);
+    }
+
+    if (count($lines) > 1 && count(array_filter($lines, 'is_mail_pair')) === count($lines)) {
+        $rows = '';
+        foreach ($lines as $index => $line) {
+            [$name, $value] = explode(': ', $line, 2);
+            $border = $index === 0 ? '' : 'border-top:1px solid #ece8ea;';
+            $rows .= '<tr><td style="' . $border . 'padding:9px 14px;color:#645d64;font-size:13px;white-space:nowrap">' . mail_escape($name)
+                . '</td><td align="right" style="' . $border . 'padding:9px 14px;font-size:14px;font-weight:600">' . mail_escape($value) . '</td></tr>';
+        }
+
+        return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;border:1px solid #ece8ea;border-radius:12px;border-collapse:separate">' . $rows . '</table>';
     }
 
     if (count($lines) > 1 && str_ends_with($lines[0], ':')) {
@@ -73,7 +107,7 @@ function mail_html(string $subject, string $body, string $label = '', ?array $bu
         $content .= mail_paragraph($paragraph, $buttonText);
     }
     if ($button !== null && isset($button[1]) && !$hasLink) {
-        $content .= mail_button($button[0], $button[1]);
+        $content .= mail_soft_button($button[0], $button[1]);
     }
 
     $name = mail_escape($library['name'] ?? 'Library');

@@ -1,6 +1,6 @@
 <?php
 require __DIR__ . '/../services/bootstrap.php';
-require __DIR__ . '/../services/card.php';
+require_once __DIR__ . '/../services/card.php';
 require __DIR__ . '/../services/qr.php';
 require __DIR__ . '/../services/borrowing.php';
 require __DIR__ . '/../services/dashboard.php';

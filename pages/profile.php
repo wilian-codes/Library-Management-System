@@ -26,7 +26,7 @@ require __DIR__ . '/../components/header.php';
             </div>
         </section>
 
-        <?php done_message(); ?>
+        <?php done_message('Your name'); ?>
 
         <div class="profile-layout">
             <div class="stack">

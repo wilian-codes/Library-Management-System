@@ -62,7 +62,7 @@ function member_panel(array $staff, array $member): array
         ], counted_loans($member['user_id'])),
         // Their requests waiting on the hold shelf, in shelf order, so the librarian can pull them in one pass.
         'ready' => array_map(fn(array $book): array => [
-            'id' => $book['copy_id'], 'call' => $book['call_no'], 'title' => $book['title'], 'until' => 'Until ' . format_date($book['pickup_by']),
+            'id' => $book['copy_id'], 'call' => $book['call_no'], 'barcode' => $book['accession_no'], 'title' => $book['title'], 'until' => 'Until ' . format_date($book['pickup_by']),
         ], ready_for_pickup($member['user_id'])),
         'penalties' => penalty_panel($staff, $member, $isLibrarian && !is_own_account($staff, $member['user_id'])),
         'can_renew' => $isLibrarian && $deskProblem === null && renew_problem($member) === null,

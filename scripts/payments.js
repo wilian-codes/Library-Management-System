@@ -71,9 +71,13 @@ async function payConfirmId(person) {
     const answer = await paySend('open', { member: person.id, saw_id: '1' });
     if (answer) {
         showPayMember(answer.member);
+        document.getElementById('pay_card_text').value = answer.member.card;   // stays, so the desk sees whose card it is
+        window.toast?.(`Serving ${answer.member.name}.`);
     }
     return answer !== null;
 }
+
+document.getElementById('pay_card_text').addEventListener('focus', (event) => event.target.select());
 
 function payButton(parent, label, question, fields) {
     const button = payMake('button', label, 'small-button');
@@ -146,16 +150,24 @@ function showPaid(answer) {
     payPanel.append(payMake('p', 'Paid', 'eyebrow'));
     const receipt = answer.receipt;
     if (receipt) {
-        payPanel.append(payMake('h2', receipt.name));
-        const list = payMake('ul', '', 'lines');
-        receipt.lines.forEach((line) => list.append(payMake('li', line)));
-        payPanel.append(list);
+        const stack = payMake('div', '', 'receipt-stack');
+        stack.append(window.receiptView(receipt));
+        payPanel.append(stack);
+        const print = payMake('button', 'Print receipt', 'plain');
+        print.type = 'button';
+        print.addEventListener('click', () => window.printReceipts([receipt]));
+        payPanel.append(print);
     } else if (answer.note) {
         payPanel.append(payMake('h2', answer.note));
     }
-    payPanel.append(payMake('p', 'The receipt was sent to the member.', 'muted'), nextButton('Next payment'));
-    window.toast?.('Payment saved.');
+    payPanel.append(payMake('p', 'The receipt was also sent to the member.', 'muted'), nextButton('Next payment'));
+    window.toast?.(receipt ? `Payment of ${receipt.totals.at(-1)[1]} saved for ${receipt.name}.` : 'Payment saved.');
 }
+
+// Print again: each paid payment's details box has its receipt.
+document.querySelectorAll('[data-receipt]').forEach((button) => {
+    button.addEventListener('click', () => window.printReceipts([JSON.parse(button.dataset.receipt)]));
+});
 
 function nextButton(label) {
     const button = payMake('button', label);
@@ -168,7 +180,6 @@ document.getElementById('pay_card').addEventListener('submit', async (event) => 
     event.preventDefault();
     const input = document.getElementById('pay_card_text');
     const text = input.value.trim();
-    input.value = '';
     if (!/^[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}$/i.test(text)) {
         paySay('That is not a card number. It looks like 3F2A-91C0-7B44. No card? Search by name below.');
         return;

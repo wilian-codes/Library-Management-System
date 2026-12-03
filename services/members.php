@@ -15,7 +15,61 @@ const MEMBER_FILTERS = [
 /** One page of accounts with their penalty counts. */
 function list_members(string $search, string $show, int $page): array
 {
-    $where = "x.deleted_at IS NULL AND x.status <> 'PENDING' AND " . MEMBER_FILTERS[$show][1];
+    [$from, $params] = members_source($search, MEMBER_FILTERS[$show][1]);
+
+    return page_of(
+        'x.*',
+        $from,
+        sort_order(['name' => 'x.last_name, x.first_name', 'type' => 'x.member_type', 'penalties' => 'x.active_penalties', 'strikes' => 'x.strikes', 'out' => 'x.books_out'],
+            'x.active_penalties DESC, x.last_name, x.first_name', 'x.user_id'),
+        $params,
+        $page
+    );
+}
+
+/** How many accounts each tab of the Members page holds, for the same search: filter name => count. */
+function member_filter_counts(string $search): array
+{
+    [$from, $params] = members_source($search, '1 = 1');
+    $sums = implode(', ', array_map(
+        fn(string $name, array $filter): string => "SUM(CASE WHEN {$filter[1]} THEN 1 ELSE 0 END) AS [f_$name]",
+        array_keys(MEMBER_FILTERS),
+        MEMBER_FILTERS
+    ));
+    $row = row_of("SELECT $sums FROM $from", $params);
+
+    return array_combine(array_keys(MEMBER_FILTERS), array_map(fn(string $name): int => (int) ($row["f_$name"] ?? 0), array_keys(MEMBER_FILTERS)));
+}
+
+/** The books each of these accounts has out or waiting, as user id => rows (title, call number, status, due date). */
+function open_loans_of(array $userIds): array
+{
+    if (!$userIds) {
+        return [];
+    }
+    $marks = implode(',', array_fill(0, count($userIds), '?'));
+    $byUser = [];
+    foreach (rows_of(
+        "SELECT s.user_id, l.status, c.call_no, b.title, s.due_at, l.pickup_by,
+                CASE WHEN l.status = 'BORROWED' AND s.due_at < GETDATE() THEN 1 ELSE 0 END AS is_late
+         FROM dbo.libsys_borrow_sessions AS s
+         JOIN dbo.libsys_loans AS l ON l.session_id = s.session_id AND l.status IN ('REQUESTED','ON_HOLD','BORROWED')
+         JOIN dbo.libsys_book_copies AS c ON c.copy_id = l.copy_id
+         JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
+         WHERE s.status = 'OPEN' AND s.user_id IN ($marks)
+         ORDER BY l.status, c.call_no",
+        $userIds
+    ) as $row) {
+        $byUser[$row['user_id']][] = $row;
+    }
+
+    return $byUser;
+}
+
+/** The accounts with their counts, as SQL to select from (alias x), and its parameters. $filter is our own SQL. */
+function members_source(string $search, string $filter): array
+{
+    $where = "x.deleted_at IS NULL AND x.status <> 'PENDING' AND $filter";
     $params = [setting_int('strike_window_days'), setting_int('strike_window_days')];
     if ($search !== '') {
         $where .= " AND (x.first_name + ' ' + x.last_name LIKE ? ESCAPE '\\' OR x.employee_no LIKE ? ESCAPE '\\')";
@@ -40,14 +94,7 @@ function list_members(string $search, string $show, int $page): array
               LEFT JOIN dbo.libsys_employees AS e ON e.employee_id = u.employee_id) AS x
              WHERE $where";
 
-    return page_of(
-        'x.*',
-        $from,
-        sort_order(['name' => 'x.last_name, x.first_name', 'type' => 'x.member_type', 'penalties' => 'x.active_penalties', 'strikes' => 'x.strikes', 'out' => 'x.books_out'],
-            'x.active_penalties DESC, x.last_name, x.first_name', 'x.user_id'),
-        $params,
-        $page
-    );
+    return [$from, $params];
 }
 
 /** Every penalty of these accounts in the last year, active ones first, as user id => rows. */

@@ -44,7 +44,7 @@ require __DIR__ . '/../components/header.php';
                 <p class="muted"><?= e(label_of($user['role'])) ?>, <?= e(label_of($user['status'])) ?></p>
             </div>
         </section>
-        <?php done_message(); ?>
+        <?php done_message('Account'); ?>
 
         <section class="card">
             <h2>Account</h2>

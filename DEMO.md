@@ -74,7 +74,7 @@ Afterward, return the rehearsal books at the desk.
 1. Log Sam out, log in as Lia. Open **Desk**.
 2. Type Kaye's card number (from her **My card** page) in the first box, or open "No card?" and search **kaye**.
 3. The screen says what to compare on her ID. Press **Does not match** first: nobody is served. Try again and press **ID matches**.
-4. Her book shows under **Ready for pickup**. Type its call number, Enter: it is ticked. Type **BUSN 1**, Enter. Press **Finalize**.
+4. Her book shows under **Ready for pickup**. Press **Add to checkout** (or scan it). Type **BUSN 1**, Enter. Press **Finalize**, then show the receipt and **Print receipt**.
 
 > "Nothing is saved until Finish, and then all the rules run again. One scan replaces a logbook line. The receipt goes out right away."
 

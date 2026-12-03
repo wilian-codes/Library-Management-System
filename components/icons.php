@@ -27,6 +27,7 @@ const ICONS = [
     'tool' => '<path d="M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9M14 6l3-2"/>',
     'menu' => '<path d="M4 7h16M4 12h16M4 17h10"/>',
     'close' => '<path d="M6 6l12 12M18 6L6 18"/>',
+    'cloud' => '<path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.6a4 4 0 0 1-.8 8.4"/><path d="M12 12v8M9 15l3-3 3 3"/>',
     'filter' => '<path d="M4 6h16M7 12h10M10 18h4"/>',
     'history' => '<path d="M4 12a8 8 0 1 0 2.400-5.700M4 4v4h4M12 8v4l3 2"/>',
     'user' => '<circle cx="12" cy="8.500" r="3.500"/><path d="M5 20a7 7 0 0 1 14 0"/>',

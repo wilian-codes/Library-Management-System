@@ -12,7 +12,7 @@ require_once __DIR__ . '/books.php';
  *         'optional' may be empty, 'fixed' can't change after it was created
  * check   extra rules: (clean values, old row or null) => errors
  * in_use  why a row can't be archived: (row) => text or null
- * layout  'cards' shows cards instead of a table (shelves). Every row opens a Details box with its form.
+ * Every row opens a Details box with its form.
  */
 function list_definitions(): array
 {
@@ -63,8 +63,7 @@ function list_definitions(): array
                 (SELECT COUNT(*) FROM dbo.libsys_book_copies AS c WHERE c.shelf_id = x.shelf_id AND c.deleted_at IS NULL) AS copies",
             'from' => 'dbo.libsys_shelves AS x JOIN dbo.libsys_categories AS g ON g.category_id = x.category_id JOIN dbo.libsys_locations AS l ON l.location_id = x.location_id',
             'order' => 'g.code, x.start_no', 'search' => ['x.code', 'x.name', 'g.code', 'g.name'],
-            'show' => ['code' => 'Code', 'name' => 'Name', 'sign' => 'Sign', 'copies' => 'Copies'],
-            'layout' => 'cards',
+            'show' => ['sign' => 'Shelf', 'code' => 'Shelf code', 'category_name' => 'Category', 'location' => 'Location', 'copies' => 'Space used'],
             'fields' => [
                 'code' => ['Shelf code', 'text', 'max' => 20],
                 'name' => ['Name', 'text', 'max' => 100],

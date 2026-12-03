@@ -188,9 +188,22 @@ function showPickup() {
         const line = make('li', '', isScanned ? 'is-scanned' : '');
         const text = make('div');
         text.append(make('span', book.call, 'call'), make('strong', book.title), make('small', book.until, 'muted-small'));
-        line.append(text, make('span', isScanned ? 'Scanned' : 'On the hold shelf', isScanned ? 'badge ok' : 'badge wait'));
+        line.append(text);
+        if (isScanned) {
+            line.append(make('span', 'In this checkout', 'badge ok'));
+        } else {
+            const add = make('button', 'Add to checkout', 'small-button approve');
+            add.type = 'button';
+            add.setAttribute('aria-label', `Add ${book.call} to this checkout`);
+            add.addEventListener('click', () => addBook(book.barcode));
+            line.append(add);
+        }
         list.append(line);
     });
+    const addAll = document.getElementById('pickup_all');
+    if (addAll) {
+        addAll.hidden = ready.every((book) => scanned.has(book.id));
+    }
 }
 
 function addButton(parent, label, question, work) {
@@ -223,28 +236,29 @@ function showAnswer(answer) {
 
 // ---- Summary ----
 
-function showSummary(receipts, heading = 'Done') {
+let shownReceipts = [];
+
+function showSummary(receipts, heading = receipts.length === 1 ? receipts[0].title : 'Receipts') {
     const body = document.getElementById('summary_body');
     body.replaceChildren();
+    shownReceipts = receipts;
     document.getElementById('summary_title').textContent = heading;
-    receipts.forEach((receipt) => {
-        const box = make('section', '', 'receipt-box');
-        box.append(make('h3', receipt.title), make('p', receipt.name, 'muted'));
-        const list = make('ul', '', 'lines');
-        receipt.lines.forEach((line) => list.append(make('li', line)));
-        box.append(list);
-        if (receipt.note) {
-            box.append(make('p', receipt.note, 'note-box'));
-        }
-        body.append(box);
-    });
+    receipts.forEach((receipt) => body.append(window.receiptView(receipt)));
     if (!summary.open) {
         summary.showModal();
     }
 }
 
 document.getElementById('close_summary').addEventListener('click', () => summary.close());
-document.getElementById('print_summary').addEventListener('click', () => window.print());
+document.getElementById('print_summary').addEventListener('click', () => window.printReceipts(shownReceipts));
+
+// Every book on the hold shelf for this member, added one after the other.
+document.getElementById('pickup_all')?.addEventListener('click', async () => {
+    const scanned = new Set(basket.map((item) => item.id));
+    for (const book of (member?.ready ?? []).filter((one) => !scanned.has(one.id))) {
+        await addBook(book.barcode);
+    }
+});
 summary.addEventListener('close', focusNext);
 
 // ---- Basket ----
@@ -323,6 +337,7 @@ async function addBook(text) {
     }
     basket.push({ ...answer.item, condition: 'OK' });
     showBasket();
+    window.toast(`Added ${answer.item.text}.`);
 }
 
 /**
@@ -350,6 +365,10 @@ async function confirmId(person) {
     if (answer) {
         showAnswer(answer);
         showBasket();
+        if (memberText) {
+            memberText.value = answer.member.card;   // stays, so the desk sees whose card it is
+        }
+        window.toast(`Serving ${answer.member.name}.`);
     }
     return answer;
 }
@@ -363,10 +382,12 @@ async function findCard(text) {
 
 // ---- Events ----
 
+// A click in the card box selects the number, so the next scan or typing replaces it.
+memberText?.addEventListener('focus', () => memberText.select());
+
 document.getElementById('member_form')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const text = memberText.value.trim();
-    memberText.value = '';
     if (text === '' || busy) {
         return;
     }
@@ -410,11 +431,14 @@ finishButton.addEventListener('click', async () => {
         basket.filter((item) => item.kind === 'loan').forEach((item) => { fields[`condition_${item.id}`] = item.condition; });
         fields['found[]'] = basket.filter((item) => item.kind !== 'loan').map((item) => item.id);
     }
+    const count = basket.length;
     const answer = await send(mode, fields);
     if (answer) {
         basket = [];
         showBasket();
         showAnswer(answer);
+        const books = `${count} ${count === 1 ? 'book' : 'books'}`;
+        window.toast(isCheckout ? `Checked out ${books} to ${answer.receipt?.name ?? 'the member'}. The receipt was sent.` : `${books} taken in. The receipts were sent.`);
     }
 });
 

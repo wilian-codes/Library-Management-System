@@ -16,7 +16,7 @@ $intro = [
 ][$mode];
 
 $title = 'Desk';
-$scripts = ['desk.js', 'camera.js'];
+$scripts = ['receipt.js', 'desk.js', 'camera.js'];
 require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
@@ -82,8 +82,11 @@ require __DIR__ . '/../components/header.php';
                 <?php if ($isCheckout): ?>
                     <section class="card pickup-card" id="pickup" hidden>
                         <div class="section-head">
-                            <h2><span class="disc small"><?= icon('clock') ?></span>Ready for pickup <span class="count-pill" id="pickup_count">0</span></h2>
-                            <p class="muted-small">Take these from the hold shelf, in this order, then scan each one.</p>
+                            <div>
+                                <h2><span class="disc small"><?= icon('clock') ?></span>Ready for pickup <span class="count-pill" id="pickup_count">0</span></h2>
+                                <p class="muted-small">Approved requests on the hold shelf, in shelf order. Take each one, then press Add to checkout or scan it.</p>
+                            </div>
+                            <button class="small-button" type="button" id="pickup_all"><?= icon('check') ?>Add all to checkout</button>
                         </div>
                         <ul class="lines pickup-list" id="pickup_list"></ul>
                     </section>
@@ -124,10 +127,11 @@ require __DIR__ . '/../components/header.php';
 
         <dialog class="sheet wide" id="summary" aria-labelledby="summary_title">
             <h2 id="summary_title">Done</h2>
-            <div id="summary_body"></div>
-            <div class="sheet-actions">
-                <button type="button" class="plain" id="print_summary"><?= icon('log') ?>Print</button>
-                <button type="button" id="close_summary">Next</button>
+            <p class="muted">The receipt is also in the member's messages and email.</p>
+            <div id="summary_body" class="receipt-stack"></div>
+            <div class="sheet-foot">
+                <button type="button" class="plain push-left" id="print_summary"><?= icon('log') ?>Print receipt</button>
+                <button type="button" id="close_summary">Next member</button>
             </div>
         </dialog>
     </main>

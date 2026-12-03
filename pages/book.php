@@ -44,7 +44,7 @@ require __DIR__ . '/../components/header.php';
                 </div>
             <?php endif; ?>
         </section>
-        <?php done_message(); ?>
+        <?php done_message('Book'); ?>
 
         <div class="edit-layout">
             <form class="card" method="post" data-api="<?= e(url('api/books.php')) ?>">
@@ -94,9 +94,13 @@ require __DIR__ . '/../components/header.php';
                             <?= csrf_field() ?>
                             <input type="hidden" name="action" value="cover">
                             <input type="hidden" name="id" value="<?= e($book['book_id']) ?>">
-                            <label for="cover">A JPEG, PNG or WebP picture, at most 2 MB</label>
-                            <input id="cover" name="cover" type="file" accept="image/jpeg,image/png,image/webp" required>
-                            <button type="submit"><?= icon('pen') ?>Upload</button>
+                            <label class="drop-zone" for="cover">
+                                <span class="drop-icon"><?= icon('cloud') ?></span>
+                                <strong data-drop-name>Drop the cover picture here</strong>
+                                <span class="muted-small">or <span class="drop-link">choose a file</span> · JPEG, PNG or WebP, at most 2 MB</span>
+                                <input id="cover" name="cover" type="file" accept="image/jpeg,image/png,image/webp" required>
+                            </label>
+                            <button class="wide" type="submit"><?= icon('cloud') ?>Upload the cover</button>
                         </form>
                         <?php if (cover_src($book['cover_url']) !== null): ?>
                             <form method="post" data-api="<?= e(url('api/books.php')) ?>" data-confirm="Take the picture off? A cover is drawn again." data-confirm-yes="Take it off">

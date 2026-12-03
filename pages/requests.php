@@ -57,18 +57,21 @@ require __DIR__ . '/../components/header.php';
         </nav>
 
         <?php if ($show === 'approve'): ?>
-            <?php if (!$toApprove): ?>
-                <section class="card"><div class="empty"><span class="disc"><?= icon('check') ?></span><p>No requests to approve.</p></div></section>
-            <?php endif; ?>
             <?php foreach ($groups as $place => $rows): ?>
-                <?php if (!$rows) { continue; } ?>
                 <?php [$placeName, $placeIcon, $placeHint] = $places[$place]; ?>
-                <section class="card">
+                <section class="card request-group">
                     <div class="section-head">
-                        <h2><span class="disc small"><?= icon($placeIcon) ?></span><?= e($placeName) ?> <span class="count-pill"><?= e(count($rows)) ?></span></h2>
-                        <p class="muted-small"><?= e($placeHint) ?></p>
+                        <div>
+                            <h2><span class="disc small"><?= icon($placeIcon) ?></span><?= e($placeName) ?> <span class="count-pill"><?= e(count($rows)) ?></span></h2>
+                            <p class="muted-small"><?= e($placeHint) ?></p>
+                        </div>
                     </div>
-                    <table class="data-table">
+                    <?php if (!$rows): ?>
+                        <div class="empty small-empty"><span class="disc"><?= icon('check') ?></span><p>Nothing to fetch here.</p></div>
+                    <?php continue; endif; ?>
+                    <div class="table-scroll">
+                    <table class="data-table fixed-cols" data-tools>
+                        <colgroup><col class="col-book"><col class="col-shelf"><col class="col-who"><col class="col-when"><col class="col-act"></colgroup>
                         <thead><tr><th>Book</th><th>Shelf</th><th>Requested by</th><th>When</th><th data-nosort><span class="unseen">Decide</span></th></tr></thead>
                         <tbody>
                         <?php foreach ($rows as $row): ?>
@@ -97,16 +100,25 @@ require __DIR__ . '/../components/header.php';
                         <?php endforeach; ?>
                         </tbody>
                     </table>
+                    </div>
                 </section>
             <?php endforeach; ?>
 
         <?php elseif ($show === 'ready'): ?>
-            <section class="card">
-                <h2>On the hold shelf, waiting for pickup</h2>
+            <section class="card request-group">
+                <div class="section-head">
+                    <div>
+                        <h2><span class="disc small"><?= icon('clock') ?></span>On the hold shelf, waiting for pickup <span class="count-pill"><?= e(count($ready)) ?></span></h2>
+                        <p class="muted-small">Only to look at: the member picks them up at the desk, where Checkout and pickup lists them with an Add to checkout button.</p>
+                    </div>
+                    <a class="small-button" href="<?= e(url('pages/desk.php')) ?>"><?= icon('scan') ?>Open Checkout and pickup</a>
+                </div>
                 <?php if (!$ready): ?>
-                    <div class="empty"><span class="disc"><?= icon('clock') ?></span><p>Nothing is waiting for pickup.</p></div>
+                    <div class="empty small-empty"><span class="disc"><?= icon('clock') ?></span><p>Nothing is waiting for pickup.</p></div>
                 <?php else: ?>
-                    <table class="data-table">
+                    <div class="table-scroll">
+                    <table class="data-table fixed-cols" data-tools>
+                        <colgroup><col class="col-book"><col class="col-who"><col class="col-when"><col class="col-when"></colgroup>
                         <thead><tr><th>Book</th><th>For</th><th>Ready since</th><th>Pick up by</th></tr></thead>
                         <tbody>
                         <?php foreach ($ready as $row): ?>
@@ -119,13 +131,16 @@ require __DIR__ . '/../components/header.php';
                         <?php endforeach; ?>
                         </tbody>
                     </table>
-                    <p class="hint">They pick up at the desk: scan their card under Checkout and pickup, check their ID, then scan each book.</p>
+                    </div>
                 <?php endif; ?>
             </section>
 
-            <section class="card">
+            <section class="card request-group">
                 <div class="section-head">
-                    <h2>Nobody is waiting for these <span class="count-pill"><?= e(count($toClear)) ?></span></h2>
+                    <div>
+                        <h2><span class="disc small"><?= icon('back') ?></span>Nobody is waiting for these <span class="count-pill"><?= e(count($toClear)) ?></span></h2>
+                        <p class="muted-small">Cancelled or missed pickups. Take each one from the hold shelf to its section on the Just returned shelf, then press Moved.</p>
+                    </div>
                     <?php if ($toClear): ?>
                         <form method="post" data-api="<?= e(url('api/approvals.php')) ?>" data-confirm="Move all <?= e(count($toClear)) ?> to the Just returned shelf? Take them from the hold shelf first." data-confirm-yes="Move them">
                             <?= csrf_field() ?>
@@ -138,10 +153,11 @@ require __DIR__ . '/../components/header.php';
                     <?php endif; ?>
                 </div>
                 <?php if (!$toClear): ?>
-                    <div class="empty"><span class="disc"><?= icon('check') ?></span><p>Nothing to clear.</p></div>
+                    <div class="empty small-empty"><span class="disc"><?= icon('check') ?></span><p>Nothing to clear.</p></div>
                 <?php else: ?>
-                    <p class="muted">Cancelled or missed pickups. Take each one from the hold shelf to its section on the Just returned shelf, then press Moved.</p>
-                    <table class="data-table">
+                    <div class="table-scroll">
+                    <table class="data-table fixed-cols" data-tools>
+                        <colgroup><col class="col-shelf"><col class="col-book"><col class="col-act"></colgroup>
                         <thead><tr><th>Call number</th><th>Title</th><th data-nosort><span class="unseen">Move</span></th></tr></thead>
                         <tbody>
                         <?php foreach ($toClear as $row): ?>
@@ -160,6 +176,7 @@ require __DIR__ . '/../components/header.php';
                         <?php endforeach; ?>
                         </tbody>
                     </table>
+                    </div>
                 <?php endif; ?>
             </section>
 

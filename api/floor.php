@@ -31,16 +31,36 @@ if ($action === 'checklist') {
     answer_form([], "pages/shelf_check.php?id=$checkId");
 }
 
+// Books that belong elsewhere: one call number, or several (one per line, or with commas). Each is saved on its own,
+// so a typing mistake in one doesn't lose the others.
+if ($action === 'misplaced') {
+    $callNos = array_values(array_unique(array_filter(array_map(
+        fn(string $one): string => mb_strtoupper(clean_text($one)),
+        preg_split('/[\r\n,;]+/', (string) ($_POST['call_no'] ?? ''))
+    ))));
+    $notes = $problems = [];
+    foreach (array_slice($callNos, 0, 30) as $callNo) {
+        $result = check_misplaced($staff, $checkId, $callNo);
+        isset($result['error']) ? $problems[] = "$callNo: {$result['error']}" : $notes[] = $result['note'];
+    }
+    if ($notes) {
+        $_SESSION['floor_note'] = implode(' ', $notes) . ($problems ? ' Not saved: ' . implode(' ', $problems) : '');
+    }
+    if (!$callNos || ($problems && !$notes)) {
+        answer_form(['call_no' => $problems ? implode(' ', $problems) : 'Type a call number, like COOK 41.'], '');
+    }
+    answer_form([], "pages/shelf_check.php?id=$checkId");
+}
+
 $result = match ($action) {
     'gap' => check_gap($staff, $checkId, $copyId),
     'recovered' => check_recovered($staff, $checkId, $copyId),
-    'misplaced' => check_misplaced($staff, $checkId, mb_strtoupper(clean_text($_POST['call_no'] ?? ''))),
     'finish' => finish_check($staff, $checkId),
     default => fail(400, 'Unknown action.'),
 };
 
 if (isset($result['error'])) {
-    answer_form([$action === 'misplaced' ? 'call_no' : '' => $result['error']], '');
+    answer_form(['' => $result['error']], '');
 }
 
 $_SESSION['floor_note'] = $result['note'];   // shown once

@@ -4,6 +4,7 @@
 
 require_once __DIR__ . '/copies.php';
 require_once __DIR__ . '/penalties.php';
+require_once __DIR__ . '/receipts.php';
 
 const ACTIVE_LOANS = "('REQUESTED','ON_HOLD','BORROWED')";
 const RETURN_CONDITIONS = ['OK' => 'Fine', 'DAMAGED' => 'Damaged, can be repaired', 'UNUSABLE' => 'Damaged, unusable'];
@@ -291,7 +292,9 @@ function check_out(array $staff, int $userId, array $copyIds): array
         }
 
         $session = start_borrowing($member);
-        $lines = [];
+        $lines = $items = [];
+        $due = format_date($session['due_at']);
+        $firstLoanId = null;
 
         foreach ($plan['items'] as ['copy' => $copy, 'loan' => $loan, 'swap' => $swap, 'swap_to' => $swapTo]) {
             if ($swap !== null) {
@@ -316,12 +319,25 @@ function check_out(array $staff, int $userId, array $copyIds): array
                 ['copy_status' => $copy['status']], ['call_no' => $copy['call_no'], 'due_at' => $session['due_at']]
             );
             $lines[] = "{$copy['title']} ({$copy['call_no']})";
+            $items[] = ['title' => $copy['title'], 'call' => $copy['call_no'], 'barcode' => $copy['accession_no'], 'detail' => $loan === null ? "Due $due" : "Picked up, due $due"];
+            $firstLoanId ??= (int) $loanId;
         }
 
-        $due = format_date($session['due_at']);
-        $message = add_notification($userId, 'CHECKOUT_RECEIPT', 'Checkout receipt', "Due $due:\n" . implode("\n", $lines));
+        $renewalsLeft = max(0, (int) $member['max_renewals'] - (int) $session['renew_count']);
+        $receipt = make_receipt(
+            'Checkout receipt', $member, $staff, receipt_number('CO', $firstLoanId), $items,
+            [
+                ['Books this time', (string) count($items)],
+                ['Books out now', (string) books_out_now($userId)],
+                ['Renewals left', $renewalsLeft === 0 ? 'None' : (string) $renewalsLeft],
+                ['Due date', "$due, 11:59 PM"],
+            ],
+            'Return the books at the desk and wait for your return receipt. Renew online before the due date.',
+            $lines
+        );
+        $message = add_notification($userId, 'CHECKOUT_RECEIPT', 'Checkout receipt', receipt_message($receipt, 'Books you borrowed'));
 
-        return ['receipt' => ['title' => 'Checked out', 'name' => "{$member['first_name']} {$member['last_name']}", 'lines' => $lines, 'note' => "Due $due"], 'messages' => [$message]];
+        return ['receipt' => $receipt, 'messages' => [$message]];
     });
 
     email_notifications($result['messages'] ?? []);
@@ -417,6 +433,16 @@ function check_in(array $staff, array $conditions): array
 
         $receipts = $messages = [];
         foreach ($returns as $userId => $items) {
+            // What the receipt shows per book, worked out before the return is saved
+            $receiptItems = array_map(function (array $item): array {
+                $late = late_days($item['loan']['due_at'], time());
+                $detail = $late === 0 ? 'On time' : "$late " . ($late === 1 ? 'day' : 'days') . ' late';
+                return [
+                    'title' => $item['copy']['title'], 'call' => $item['copy']['call_no'], 'barcode' => $item['copy']['accession_no'],
+                    'detail' => $detail . ($item['condition'] === 'OK' ? '' : ', ' . strtolower(RETURN_CONDITIONS[$item['condition']])),
+                    'late' => $late,
+                ];
+            }, $items);
             $lines = array_map(fn($item) => return_one($staff, $item), $items);
             foreach ($items as $item) {
                 if ($item['condition'] === 'UNUSABLE') {
@@ -427,9 +453,19 @@ function check_in(array $staff, array $conditions): array
                 array_push($messages, ...close_if_done($sessionId, $userId));
             }
             array_push($messages, ...cancel_if_blocked($userId));
-            $loan = $items[0]['loan'];
-            $receipts[] = ['title' => 'Returned', 'name' => "{$loan['first_name']} {$loan['last_name']}", 'lines' => $lines, 'note' => 'No receipt means not returned.'];
-            $messages[] = add_notification($userId, 'RETURN_RECEIPT', 'Return receipt', implode("\n", $lines));
+            $lateCount = count(array_filter($receiptItems, fn(array $item): bool => $item['late'] > 0));
+            $receipts[] = make_receipt(
+                'Return receipt', load_member('u.user_id', $userId), $staff, receipt_number('RT', (int) $items[0]['loan']['loan_id']),
+                array_map(fn(array $item): array => array_diff_key($item, ['late' => 0]), $receiptItems),
+                [
+                    ['Books returned', (string) count($receiptItems)],
+                    ['Returned late', (string) $lateCount],
+                    ['Books still out', (string) books_out_now($userId)],
+                ],
+                'Keep this receipt. No receipt means not returned.' . ($lateCount > 0 ? ' Late returns can lead to a suspension and a strike: see My borrowing.' : ''),
+                $lines
+            );
+            $messages[] = add_notification($userId, 'RETURN_RECEIPT', 'Return receipt', receipt_message(end($receipts), 'Books you returned'));
         }
 
         return ['receipts' => $receipts, 'messages' => $messages];

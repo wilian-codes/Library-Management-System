@@ -69,10 +69,18 @@ function options_of(array $codes): array
     return array_combine($codes, array_map('label_of', $codes));
 }
 
-/** The message after a change, from ?done=... */
-function done_message(): void
+/** The message after a change, from ?done=... $thing names what was changed ("Book"), so the note says "Book added." */
+function done_message(string $thing = ''): void
 {
-    $messages = [
+    $named = $thing === '' ? [] : [
+        'created' => "$thing added.", 'saved' => "$thing saved.", 'back' => "$thing restored.",
+        'put_away' => "$thing archived. It is on the Archived tab, where it can be restored.",
+    ];
+    $messages = $named + [
+        'copies_added' => 'Copies added. They start on the Just returned shelf, so the next reshelving run puts them in place.',
+        'copy_saved' => 'Copy saved.', 'cover' => 'Cover picture saved.', 'cover_off' => 'Cover picture taken off. A cover is drawn again.',
+        'waived' => 'Waived. It stopped counting, and the reason is in the audit log.',
+        'replaced' => 'Replacement received. Add the new copy on the book page.', 'paid' => 'Payment saved. The receipt was sent.',
         'created' => 'Created.', 'saved' => 'Saved.', 'deleted' => 'Deleted.', 'sent' => 'The link was sent.',
         'renewed' => 'Renewed. The new due date is below.', 'voided' => 'Voided.',
         'requested' => 'Requested. You get a message when it is ready at the desk.', 'cancelled' => 'Cancelled.',

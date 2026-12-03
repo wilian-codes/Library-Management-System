@@ -32,7 +32,7 @@ function list_audit_logs(array $filter, int $page): array
     }
 
     return page_of(
-        "a.created_at, a.action, a.module, a.record_id, a.old_values, a.new_values, a.ip_address, a.user_agent,
+        "a.log_id, a.created_at, a.action, a.module, a.record_id, a.old_values, a.new_values, a.ip_address, a.user_agent,
          u.first_name + ' ' + u.last_name AS who",
         "dbo.libsys_audit_logs AS a LEFT JOIN dbo.libsys_users AS u ON u.user_id = a.user_id WHERE $where",
         sort_order(['when' => 'a.created_at', 'who' => 'u.last_name, u.first_name', 'action' => 'a.action', 'record' => 'a.module, a.record_id'], 'a.created_at DESC, a.log_id DESC', 'a.log_id DESC'),

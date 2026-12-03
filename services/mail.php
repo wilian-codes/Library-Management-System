@@ -76,7 +76,7 @@ function mail_text(string $body, ?array $button): string
 {
     return isset($button[1]) ? "$body
 
-{$button[0]}: {$button[1]}" : $body;
+If you want, see it on the website too ({$button[0]}): {$button[1]}" : $body;
 }
 
 /** The library's name and contact details, for the bottom of every email. */

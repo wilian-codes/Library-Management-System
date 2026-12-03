@@ -13,7 +13,8 @@ if ($check === null) {
 
 $isOpen = $check['status'] === 'IN_PROGRESS';
 $notes = $_SESSION['check_notes'] ?? null;
-unset($_SESSION['check_notes']);
+$floorNote = $_SESSION['floor_note'] ?? '';   // after a book that belongs elsewhere was saved
+unset($_SESSION['check_notes'], $_SESSION['floor_note']);
 $copies = shelf_copies($check['shelf_id']);
 $expected = array_values(array_filter($copies, fn($copy) => $copy['place'] === 'SHELF'));
 $out = array_values(array_filter($copies, fn($copy) => $copy['place'] !== 'SHELF'));
@@ -38,6 +39,9 @@ require __DIR__ . '/../components/header.php';
                 <p class="muted"><?= $isOpen ? 'Read the spines from left to right and tick every book you see. Swap two books that are out of order.' : e("Checked by {$summary['who']}, " . format_time($summary['finished_at'])) ?></p>
             </div>
         </section>
+        <?php if ($floorNote !== ''): ?>
+            <p class="good" role="status"><?= e($floorNote) ?></p>
+        <?php endif; ?>
 
         <?php if ($isOpen): ?>
             <form class="checklist" method="post" data-api="<?= e(url('api/floor.php')) ?>" data-checklist
@@ -97,16 +101,20 @@ require __DIR__ . '/../components/header.php';
             </form>
 
             <section class="card">
-                <h2>A book that belongs elsewhere</h2>
-                <form class="scan-row" method="post" data-api="<?= e(url('api/floor.php')) ?>">
+                <h2>Books that belong elsewhere <span class="count-pill"><?= e(count(array_filter($items, fn($row) => $row['result'] === 'MISPLACED'))) ?></span></h2>
+                <p class="muted">A different code, or a number outside <?= e("{$check['start_no']}–{$check['end_no']}") ?>? Type its call number. Found several? Type them all, one per line, and save once. Each goes to the Just returned shelf, or to the desk when it is out or requested.</p>
+                <form class="inline-form" method="post" data-api="<?= e(url('api/floor.php')) ?>">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="misplaced">
                     <input type="hidden" name="check" value="<?= e($check['check_id']) ?>">
-                    <label class="unseen" for="call_no">Its call number, like COOK 41</label>
-                    <input id="call_no" name="call_no" maxlength="20" placeholder="Its call number, like COOK 41" required>
-                    <button type="submit">Save</button>
+                    <div>
+                        <label for="call_no">Call numbers, one per line</label>
+                        <textarea id="call_no" name="call_no" rows="3" maxlength="600" placeholder="COOK 41&#10;BAKE 12" required></textarea>
+                    </div>
+                    <button type="submit"><?= icon('check') ?>Save</button>
                 </form>
                 <?php if ($items): ?>
+                    <h3>Saved in this check</h3>
                     <ul class="lines">
                         <?php foreach ($items as $row): ?>
                             <li><span class="call"><?= e($row['call_no']) ?></span><span><?= e($row['note']) ?></span><span class="badge <?= e($results[$row['result']][1]) ?>"><?= e($results[$row['result']][0]) ?></span></li>

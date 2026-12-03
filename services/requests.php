@@ -191,7 +191,7 @@ function clear_hold_shelf(array $staff, array $copyIds): array
 function ready_for_pickup(int $userId): array
 {
     return rows_of(
-        "SELECT c.copy_id, c.call_no, b.title, l.pickup_by
+        "SELECT c.copy_id, c.call_no, c.accession_no, b.title, l.pickup_by
          FROM dbo.libsys_borrow_sessions AS s
          JOIN dbo.libsys_loans AS l ON l.session_id = s.session_id AND l.status = 'ON_HOLD'
          JOIN dbo.libsys_book_copies AS c ON c.copy_id = l.copy_id
