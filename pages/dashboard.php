@@ -1,10 +1,10 @@
 <?php
-// The dashboard. Staff get today's numbers, charts and the reports. Readers browse the books here.
+// The dashboard. Staff see only what needs someone now ("Needs attention"), a row of everyday numbers and one part
+// for their role; charts and full lists are on pages/reports.php. Readers browse the books here.
 require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/dashboard.php';
 require __DIR__ . '/../services/borrowing.php';
 require __DIR__ . '/../components/field.php';
-require __DIR__ . '/../components/charts.php';
 require __DIR__ . '/../services/catalog.php';
 require __DIR__ . '/../components/catalog_view.php';
 
@@ -14,40 +14,22 @@ $isWorking = $role !== 'MEMBER';
 $isAdmin = $role === 'ADMIN';
 $isLibrarian = $role === 'LIBRARIAN';
 
-$numbers = match ($role) {
-    'ADMIN' => admin_numbers(),
-    'LIBRARIAN' => librarian_numbers(),
-    'SHELF_ASSISTANT' => shelf_assistant_numbers(),
-    default => [],
+[$attention, $glance] = match ($role) {
+    'ADMIN' => [admin_attention(), admin_glance()],
+    'LIBRARIAN' => [librarian_attention(), librarian_glance()],
+    'SHELF_ASSISTANT' => [shelf_assistant_attention(), shelf_assistant_glance()],
+    default => [[], []],
 };
+// Only what has something waiting, the most urgent first.
+$attention = array_values(array_filter($attention, fn(array $item): bool => $item['count'] > 0));
+usort($attention, fn(array $one, array $two): int => ($one['tone'] === 'bad' ? 0 : 1) <=> ($two['tone'] === 'bad' ? 0 : 1));
+
 $me = load_member('u.user_id', $user['user_id']);
 $books = my_books($user['user_id']);
 $penalties = my_penalties($user['user_id']);
 $hasBooksOut = in_array('BORROWED', array_column($books, 'status'), true);
 $clock = $hasBooksOut ? due_clock(open_session($user['user_id'])) : null;
 $waitingCount = count(array_filter($books, fn($row) => $row['status'] !== 'BORROWED'));
-
-// The range of the charts and reports. Three months unless chosen.
-$from = filter_date(query_text('from')) ?: date('Y-m-d', strtotime('-3 months'));
-$to = filter_date(query_text('to')) ?: date('Y-m-d');
-
-// Number => [icon, page]. Only pages that the same role may open.
-$numberLinks = [
-    'Requests to approve' => ['cart', 'pages/requests.php'],
-    'Pickups waiting' => ['clock', 'pages/requests.php?show=ready'],
-    'Hold shelf to clear' => ['shelf', 'pages/requests.php?show=ready'],
-    'Cash today' => ['money', 'pages/transactions.php'],
-    'Payments pending' => ['clock', 'pages/transactions.php?status=PENDING'],
-    'Missing books' => ['find', 'pages/dashboard.php#missing'],
-    'Repair shelf' => ['tool', 'pages/books.php'],
-    'Just returned shelf' => ['back', 'pages/reshelve.php'],
-    'Shelves to check today' => ['check', 'pages/shelf_checks.php'],
-    'Flagged by runs' => ['alert', 'pages/shelf_checks.php'],
-    'Active accounts' => ['users', 'pages/users.php?status=ACTIVE'],
-    'Waiting for email check' => ['mail', 'pages/users.php?status=PENDING'],
-    'Staff accounts' => ['user', 'pages/users.php'],
-    'Logins today' => ['log', 'pages/audit_logs.php?action=LOGIN'],
-];
 
 $title = 'Dashboard';
 $scripts = $isWorking ? [] : ['catalog.js'];
@@ -100,106 +82,95 @@ require __DIR__ . '/../components/header.php';
                 <?php catalog_view('pages/dashboard.php', query_text('search'), record_id($_GET['category'] ?? null)); ?>
             </section>
         <?php else: ?>
-            <section class="numbers" aria-label="Today">
-                <?php foreach ($numbers as [$name, $number, $warn]): ?>
-                    <?php [$numberIcon, $numberPage] = $numberLinks[$name]; ?>
-                    <a class="card<?= $warn ? ' warn' : '' ?>" href="<?= e(url($numberPage)) ?>">
-                        <span class="disc"><?= icon($numberIcon) ?></span>
-                        <span><strong><?= e($number) ?></strong><?= e($name) ?></span>
+            <section class="attention" aria-labelledby="attention_title">
+                <div class="section-head">
+                    <h2 id="attention_title">Needs attention <?php if ($attention): ?><span class="count-pill"><?= e(count($attention)) ?></span><?php endif; ?></h2>
+                </div>
+                <?php if (!$attention): ?>
+                    <div class="card all-clear">
+                        <span class="disc"><?= icon('check') ?></span>
+                        <div><strong>All clear</strong><p>Nothing is waiting for you right now.</p></div>
+                    </div>
+                <?php else: ?>
+                    <ul class="card attention-list">
+                        <?php foreach ($attention as $item): ?>
+                            <li class="tone-<?= e($item['tone']) ?>">
+                                <span class="attention-icon"><?= icon($item['icon']) ?></span>
+                                <span class="attention-text"><strong><?= e($item['title']) ?></strong><span><?= e($item['text']) ?></span></span>
+                                <strong class="attention-count"><?= e($item['count']) ?></strong>
+                                <?php if ($item['page'] !== null): ?>
+                                    <a class="small-button" href="<?= e(url($item['page'])) ?>"><?= e($item['button']) ?><?= icon('go') ?></a>
+                                <?php else: ?><span></span><?php endif; ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+            </section>
+
+            <section class="glance" aria-labelledby="glance_title">
+                <h2 id="glance_title" class="unseen">At a glance</h2>
+                <?php foreach ($glance as [$glanceLabel, $glanceValue, $glanceIcon, $glancePage]): ?>
+                    <a class="glance-item" href="<?= e(url($glancePage)) ?>">
+                        <span class="glance-icon"><?= icon($glanceIcon) ?></span>
+                        <span><strong><?= e($glanceValue) ?></strong><?= e($glanceLabel) ?></span>
                     </a>
                 <?php endforeach; ?>
             </section>
 
             <?php if ($isAdmin): ?>
-                <div class="two">
-                    <section class="card chart-card">
-                        <h2>Logins, last 14 days</h2>
-                        <?php bar_chart(logins_chart_points(), '', 'No logins yet.'); ?>
-                    </section>
-                    <section class="card chart-card">
-                        <h2>Accounts by role</h2>
-                        <?php share_chart(accounts_by_role()); ?>
-                    </section>
-                </div>
                 <section class="card">
-                    <h2>Recent activity</h2>
-                    <table class="data-table">
-                        <thead><tr><th>When</th><th>Who</th><th data-filter>Action</th><th data-filter>Where</th></tr></thead>
-                        <tbody>
+                    <div class="section-head">
+                        <h2>Recent activity</h2>
+                        <a class="small-button" href="<?= e(url('pages/audit_logs.php')) ?>">All audit logs<?= icon('go') ?></a>
+                    </div>
+                    <ul class="activity-list">
                         <?php foreach (recent_activity() as $row): ?>
-                            <tr>
-                                <td data-label="When" data-sort="<?= e($row['created_at']) ?>"><?= e(date('M j, g:i A', strtotime($row['created_at']))) ?></td>
-                                <td data-label="Who"><?= e($row['who']) ?></td>
-                                <td data-label="Action"><?= e(label_of($row['action'])) ?></td>
-                                <td data-label="Where"><?= e(label_of($row['module'])) ?></td>
-                            </tr>
+                            <li>
+                                <span class="avatar" aria-hidden="true"><?= e(mb_strtoupper(mb_substr($row['who'], 0, 1))) ?></span>
+                                <span><strong><?= e($row['who']) ?></strong> <?= e(mb_strtolower(label_of($row['action']))) ?><span class="cell-sub"><?= e(label_of($row['module'])) ?></span></span>
+                                <time datetime="<?= e(date('c', strtotime($row['created_at']))) ?>"><?= e(date('M j, g:i A', strtotime($row['created_at']))) ?></time>
+                            </li>
                         <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                    <a class="button light" href="<?= e(url('pages/audit_logs.php')) ?>">All audit logs</a>
+                    </ul>
+                </section>
+            <?php elseif ($isLibrarian): ?>
+                <?php $overdue = report_overdue(); ?>
+                <section class="card">
+                    <div class="section-head">
+                        <h2>Overdue now <span class="count-pill"><?= e(count($overdue)) ?></span></h2>
+                        <a class="small-button" href="<?= e(url('pages/reports.php')) ?>">All reports<?= icon('go') ?></a>
+                    </div>
+                    <?php if (!$overdue): ?>
+                        <div class="good-box"><?= icon('check') ?>Every book out is still on time.</div>
+                    <?php else: ?>
+                        <ul class="activity-list">
+                            <?php foreach (array_slice($overdue, 0, 5) as [$overdueWho, $overdueTitle, $overdueCall, $overdueDue, $overdueDays]): ?>
+                                <li>
+                                    <span class="avatar" aria-hidden="true"><?= e(mb_strtoupper(mb_substr($overdueWho, 0, 1))) ?></span>
+                                    <span><strong><?= e($overdueWho) ?></strong><span class="cell-sub"><?= e("$overdueCall · $overdueTitle") ?></span></span>
+                                    <span class="badge bad"><?= e($overdueDays . ($overdueDays == 1 ? ' day late' : ' days late')) ?></span>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                        <?php if (count($overdue) > 5): ?><a class="small-button" href="<?= e(url('pages/reports.php#overdue')) ?>">See all <?= e(count($overdue)) ?></a><?php endif; ?>
+                    <?php endif; ?>
                 </section>
             <?php else: ?>
-                <form class="card range" method="get" aria-label="Range of the charts">
-                    <h2><?= icon('calendar') ?>Charts and reports</h2>
-                    <div><label for="from">From</label><input id="from" name="from" type="date" value="<?= e($from) ?>"></div>
-                    <div><label for="to">To</label><input id="to" name="to" type="date" value="<?= e($to) ?>"></div>
-                    <button type="submit">Show</button>
-                </form>
-
-                <div class="two">
-                    <section class="card chart-card">
-                        <h2>Loans per month</h2>
-                        <?php bar_chart(loans_chart_points($from, $to), '', 'No loans in this range.'); ?>
-                    </section>
-                    <section class="card chart-card">
-                        <h2>Copies right now</h2>
-                        <?php share_chart(copies_by_status()); ?>
-                    </section>
-                    <section class="card chart-card">
-                        <h2>Online requests</h2>
-                        <?php share_chart(requests_by_status($from, $to), 'No requests in this range.'); ?>
-                    </section>
-                    <?php if ($isLibrarian): ?>
-                        <section class="card chart-card">
-                            <h2>Money taken per day</h2>
-                            <?php bar_chart(payments_chart_points($from, $to), '₱', 'No payments in this range.'); ?>
-                        </section>
-                    <?php else: ?>
-                        <section class="card chart-card">
-                            <h2>Most used books</h2>
-                            <?php share_chart(array_map(fn($row) => [mb_strimwidth($row['title'], 0, 24, '…'), $row['uses']], most_used(6, $from, $to))); ?>
-                        </section>
-                    <?php endif; ?>
-                </div>
-
-                <?php
-                // Title => [id, headings, rows, columns to filter by]. They were the Reports page.
-                $reports = [
-                    'Overdue books' => ['overdue', ['Member', 'Title', 'Call number', 'Due', 'Days late'], report_overdue(), []],
-                    'Missing and lost books' => ['missing', ['Call number', 'Title', 'Status', 'Missing since', 'Listed price'], report_missing_and_lost(), ['Status']],
-                    'Most used books' => ['used', ['Title', 'Borrowed', 'Read inside', 'Total'], array_map(fn($row) => [$row['title'], $row['borrowed'], $row['inside'], $row['uses']], most_used(20, $from, $to)), []],
-                ];
-                if ($isLibrarian) {
-                    $reports['Payments per day'] = ['payments', ['Day', 'Method', 'Payments', 'Total'], report_payments_per_day($from, $to), ['Method']];
-                }
-                ?>
-                <?php foreach ($reports as $reportName => [$reportId, $headings, $rows, $filters]): ?>
-                    <section class="card" id="<?= e($reportId) ?>">
-                        <h2><?= e($reportName) ?> <span class="count-pill"><?= e(count($rows)) ?></span></h2>
-                        <?php if (!$rows): ?>
-                            <p class="muted">None.</p>
-                        <?php else: ?>
-                            <table class="data-table">
-                                <thead><tr><?php foreach ($headings as $heading): ?><th<?= in_array($heading, $filters, true) ? ' data-filter' : '' ?>><?= e($heading) ?></th><?php endforeach; ?></tr></thead>
-                                <tbody>
-                                <?php foreach ($rows as $row): ?>
-                                    <tr><?php foreach (array_values($row) as $index => $cell): ?><td data-label="<?= e($headings[$index]) ?>"><?= e($cell) ?></td><?php endforeach; ?></tr>
-                                <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        <?php endif; ?>
-                    </section>
-                <?php endforeach; ?>
+                <section class="card">
+                    <div class="section-head">
+                        <h2>Today on the floor</h2>
+                        <a class="small-button" href="<?= e(url('pages/reports.php')) ?>">Reports<?= icon('go') ?></a>
+                    </div>
+                    <ol class="routine">
+                        <?php foreach (floor_routine_now() as [$stepTime, $stepText, $stepPage, $stepState]): ?>
+                            <li class="<?= e($stepState) ?>"<?= $stepState === 'now' ? ' aria-current="step"' : '' ?>>
+                                <time><?= e(date('g:i A', strtotime($stepTime))) ?></time>
+                                <span><?= e($stepText) ?><?php if ($stepState === 'now'): ?> <span class="badge ok">Now</span><?php endif; ?></span>
+                                <?php if ($stepPage !== null): ?><a class="small-button" href="<?= e(url($stepPage)) ?>">Open<?= icon('go') ?></a><?php endif; ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ol>
+                </section>
             <?php endif; ?>
         <?php endif; ?>
     </main>

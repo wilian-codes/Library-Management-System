@@ -3,56 +3,146 @@
 
 require_once __DIR__ . '/reports.php';
 
-/** Each number is ['label', 'value', 'warn']. */
-function librarian_numbers(): array
-{
-    $cash = db()->query(
-        "SELECT COALESCE(SUM(amount), 0) FROM dbo.libsys_transactions
-         WHERE method = 'CASH' AND status = 'PAID' AND paid_at >= CAST(GETDATE() AS DATE)"
-    )->fetchColumn();
+// ---------------------------------------------------------------------------
+// Staff dashboards: only what needs someone now, then a few everyday numbers.
+// An attention item is [title, count, what it means, icon, page or null, button, tone 'bad' or 'warn'].
+// A number is [label, value, icon, page]. Items with a count of 0 are left out by the page.
+// ---------------------------------------------------------------------------
 
+function attention_item(string $title, int $count, string $text, string $icon, ?string $page, string $button, string $tone = 'warn'): array
+{
+    return compact('title', 'count', 'text', 'icon', 'page', 'button', 'tone');
+}
+
+function count_requests_to_approve(): int
+{
+    return count_of("SELECT COUNT(*) FROM dbo.libsys_loans WHERE status = 'REQUESTED'");
+}
+
+function count_missing_copies(): int
+{
+    return count_of("SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE status = 'MISSING' AND deleted_at IS NULL");
+}
+
+function librarian_attention(): array
+{
     return [
-        ['Requests to approve', $toApprove = count_of("SELECT COUNT(*) FROM dbo.libsys_loans WHERE status = 'REQUESTED'"), $toApprove > 0],
-        ['Pickups waiting', count_of("SELECT COUNT(DISTINCT session_id) FROM dbo.libsys_loans WHERE status = 'ON_HOLD'"), false],
-        ['Hold shelf to clear', $clear = count_of("SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE status = 'AVAILABLE' AND place = 'HOLD_SHELF' AND deleted_at IS NULL"), $clear > 0],
-        ['Cash today', format_money($cash), false],
-        ['Payments pending', count_of("SELECT COUNT(*) FROM dbo.libsys_transactions WHERE status = 'PENDING'"), false],
-        ['Missing books', count_of("SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE status = 'MISSING' AND deleted_at IS NULL"), false],
-        ['Repair shelf', count_of("SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE status = 'REPAIR' AND deleted_at IS NULL"), false],
+        attention_item('Requests to approve', count_requests_to_approve(), 'Members asked for these online. Take them from the shelf and approve them.', 'cart', 'pages/requests.php', 'Approve them'),
+        attention_item('Overdue borrowings', count_of(
+            "SELECT COUNT(DISTINCT s.user_id) FROM dbo.libsys_borrow_sessions AS s
+             JOIN dbo.libsys_loans AS l ON l.session_id = s.session_id AND l.status = 'BORROWED'
+             WHERE s.status = 'OPEN' AND s.due_at < GETDATE()"
+        ), 'Members with a book past its due date. They can\'t borrow until it is back.', 'clock', 'pages/reports.php#overdue', 'See who', 'bad'),
+        attention_item('Hold shelf to clear', count_of("SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE status = 'AVAILABLE' AND place = 'HOLD_SHELF' AND deleted_at IS NULL"),
+            'Holds that expired or were cancelled. Move them to the Just returned shelf.', 'shelf', 'pages/requests.php?show=ready', 'Clear them'),
+        attention_item('Books to be replaced', count_of("SELECT COUNT(*) FROM dbo.libsys_penalties WHERE type = 'REPLACEMENT' AND status = 'ACTIVE'"),
+            'Lost or ruined books that members still have to replace or pay for.', 'alert', 'pages/members.php?show=attention', 'See members', 'bad'),
+        attention_item('Online payments pending', count_of("SELECT COUNT(*) FROM dbo.libsys_transactions WHERE status = 'PENDING' AND method = 'ONLINE'"),
+            'Paid or abandoned at PayMongo. Check them so memberships start.', 'money', 'pages/transactions.php?status=PENDING', 'Check them'),
+        attention_item('Repair shelf', count_of("SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE status = 'REPAIR' AND deleted_at IS NULL"),
+            'Damaged books waiting. Mark them Repaired or withdraw them on their book page.', 'tool', 'pages/reports.php#repair', 'See them'),
+        attention_item('Missing books', count_missing_copies(), 'Not found where they should be. They become Lost after ' . setting_int('missing_to_lost_days') . ' days.', 'find', 'pages/reports.php#missing', 'See them'),
     ];
 }
 
-function shelf_assistant_numbers(): array
+function librarian_glance(): array
 {
-    $justReturned = count_of("SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE place = 'JUST_RETURNED' AND deleted_at IS NULL");
+    $cash = (string) db()->query(
+        "SELECT COALESCE(SUM(amount), 0) FROM dbo.libsys_transactions WHERE method = 'CASH' AND status = 'PAID' AND paid_at >= CAST(GETDATE() AS DATE)"
+    )->fetchColumn();
 
     return [
-        ['Requests to approve', $toApprove = count_of("SELECT COUNT(*) FROM dbo.libsys_loans WHERE status = 'REQUESTED'"), $toApprove > 0],
-        ['Just returned shelf', $justReturned, $justReturned > setting_int('reshelve_alert_count')],
-        ['Shelves to check today', count_of(
+        ['Pickups waiting', count_of("SELECT COUNT(DISTINCT session_id) FROM dbo.libsys_loans WHERE status = 'ON_HOLD'"), 'clock', 'pages/requests.php?show=ready'],
+        ['Checkouts today', count_of('SELECT COUNT(*) FROM dbo.libsys_loans WHERE borrowed_at >= CAST(GETDATE() AS DATE)'), 'scan', 'pages/desk.php'],
+        ['Returns today', count_of('SELECT COUNT(*) FROM dbo.libsys_loans WHERE returned_at >= CAST(GETDATE() AS DATE)'), 'back', 'pages/desk.php'],
+        ['Books out now', count_of("SELECT COUNT(*) FROM dbo.libsys_loans WHERE status = 'BORROWED'"), 'book', 'pages/members.php?show=borrowing'],
+        ['Cash today', format_money($cash), 'money', 'pages/transactions.php'],
+    ];
+}
+
+function shelf_assistant_attention(): array
+{
+    $justReturned = count_of("SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE place = 'JUST_RETURNED' AND deleted_at IS NULL");
+    $alert = setting_int('reshelve_alert_count');
+
+    return [
+        attention_item('Requests to pull', count_requests_to_approve(), 'Take these from the shelves to the hold shelf and approve them.', 'cart', 'pages/requests.php', 'Start the run'),
+        attention_item('Just returned shelf is full', $justReturned > $alert ? $justReturned : 0, "More than $alert books are waiting. Do a reshelving run now.", 'back', 'pages/reshelve.php', 'Reshelve', 'bad'),
+        attention_item('Shelves to check today', count_of(
             "SELECT COUNT(*) FROM dbo.libsys_shelves AS s
              WHERE s.deleted_at IS NULL AND NOT EXISTS (
                  SELECT 1 FROM dbo.libsys_shelf_checks AS c
                  WHERE c.shelf_id = s.shelf_id AND c.status = 'DONE' AND c.finished_at >= CAST(GETDATE() AS DATE))"
-        ), false],
-        ['Flagged by runs', count_of(
-            'SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE reshelve_skips >= ? AND deleted_at IS NULL',
-            [setting_int('reshelve_skip_limit')]
-        ), false],
+        ), 'Read the spines before opening, while nobody is reading.', 'check', 'pages/shelf_checks.php', 'Check a shelf'),
+        attention_item('Flagged by reshelving runs', count_of(
+            'SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE reshelve_skips >= ? AND deleted_at IS NULL', [setting_int('reshelve_skip_limit')]
+        ), 'Left on the Just returned list run after run. Look for them on the next shelf check.', 'alert', 'pages/shelf_checks.php', 'See shelf checks'),
     ];
 }
 
-/** The admin is IT: accounts and sign-ins. */
-function admin_numbers(): array
+function shelf_assistant_glance(): array
 {
-    $pending = count_of("SELECT COUNT(*) FROM dbo.libsys_users WHERE status = 'PENDING' AND deleted_at IS NULL");
+    return [
+        ['On the Just returned shelf', count_of("SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE place = 'JUST_RETURNED' AND deleted_at IS NULL"), 'back', 'pages/reshelve.php'],
+        ['On the hold shelf', count_of("SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE place = 'HOLD_SHELF' AND deleted_at IS NULL"), 'shelf', 'pages/requests.php?show=ready'],
+        ['Read inside today', count_of('SELECT COUNT(*) FROM dbo.libsys_in_library_uses WHERE recorded_at >= CAST(GETDATE() AS DATE)'), 'book', 'pages/desk.php'],
+        ['Missing books', count_missing_copies(), 'find', 'pages/shelf_checks.php'],
+    ];
+}
+
+/** The admin is IT: the nightly job, sign-ins and accounts. */
+function admin_attention(): array
+{
+    $lastRun = setting('last_job_run_at');
+    $isLate = $lastRun === '' || strtotime($lastRun) < strtotime('-26 hours');
 
     return [
-        ['Active accounts', count_of("SELECT COUNT(*) FROM dbo.libsys_users WHERE status = 'ACTIVE' AND deleted_at IS NULL"), false],
-        ['Waiting for email check', $pending, false],
-        ['Staff accounts', count_of("SELECT COUNT(*) FROM dbo.libsys_users AS u JOIN dbo.libsys_roles AS r ON r.role_id = u.role_id WHERE r.name <> 'MEMBER' AND u.deleted_at IS NULL"), false],
-        ['Logins today', count_of("SELECT COUNT(*) FROM dbo.libsys_audit_logs WHERE action = 'LOGIN' AND created_at >= CAST(GETDATE() AS DATE)"), false],
+        attention_item('Nightly job is late', $isLate ? 1 : 0, $lastRun === ''
+            ? 'It has never run. Reminders, expiries, Lost marking and payment checks wait for it. Schedule jobs/nightly.php in Task Scheduler.'
+            : 'It last ran ' . format_time($lastRun) . '. Reminders, expiries and Lost marking wait for it.', 'clock', null, '', 'bad'),
+        attention_item('Locked accounts', count_of('SELECT COUNT(*) FROM dbo.libsys_users WHERE locked_until > GETDATE() AND deleted_at IS NULL'),
+            'Too many wrong passwords. They open again on their own after ' . setting_int('login_lock_minutes') . ' minutes.', 'user', 'pages/audit_logs.php?action=LOGIN_FAILED', 'See the attempts', 'bad'),
+        attention_item('Failed logins today', count_of("SELECT COUNT(*) FROM dbo.libsys_audit_logs WHERE action = 'LOGIN_FAILED' AND created_at >= CAST(GETDATE() AS DATE)"),
+            'Wrong passwords or unknown emails. Many from one place can mean someone is guessing.', 'alert', 'pages/audit_logs.php?action=LOGIN_FAILED', 'See them'),
     ];
+}
+
+function admin_glance(): array
+{
+    return [
+        ['Active accounts', count_of("SELECT COUNT(*) FROM dbo.libsys_users WHERE status = 'ACTIVE' AND deleted_at IS NULL"), 'users', 'pages/users.php?status=ACTIVE'],
+        ['Staff accounts', count_of("SELECT COUNT(*) FROM dbo.libsys_users AS u JOIN dbo.libsys_roles AS r ON r.role_id = u.role_id WHERE r.name <> 'MEMBER' AND u.deleted_at IS NULL"), 'user', 'pages/users.php'],
+        ['New this week', count_of('SELECT COUNT(*) FROM dbo.libsys_users WHERE created_at >= DATEADD(DAY, -7, GETDATE()) AND deleted_at IS NULL'), 'spark', 'pages/users.php'],
+        ['Waiting for email code', count_of("SELECT COUNT(*) FROM dbo.libsys_users WHERE status = 'PENDING' AND deleted_at IS NULL"), 'mail', 'pages/users.php?status=PENDING'],
+        ['Logins today', count_of("SELECT COUNT(*) FROM dbo.libsys_audit_logs WHERE action = 'LOGIN' AND created_at >= CAST(GETDATE() AS DATE)"), 'log', 'pages/audit_logs.php?action=LOGIN'],
+    ];
+}
+
+/** The shelf assistant's day (CLAUDE.md 6). Not a setting, on purpose: [start time, what, page]. */
+const FLOOR_ROUTINE = [
+    ['07:00', 'Shelf checks, before opening', 'pages/shelf_checks.php'],
+    ['08:00', 'Pull run: approve requests', 'pages/requests.php'],
+    ['09:00', 'Reshelving run', 'pages/reshelve.php'],
+    ['12:00', 'On the floor, helping readers', null],
+    ['13:00', 'Sweep, then a pull run', 'pages/requests.php'],
+    ['14:30', 'Helping readers, labels, repairs', null],
+    ['16:00', 'Pull run and reshelving run', 'pages/reshelve.php'],
+    ['18:00', 'Closing sweep', 'pages/desk.php'],
+];
+
+/** The routine with the step happening now marked: rows of [time, what, page, 'done'|'now'|'next']. */
+function floor_routine_now(?string $time = null): array
+{
+    $time ??= date('H:i');
+    $current = -1;
+    foreach (FLOOR_ROUTINE as $index => [$start]) {
+        if ($time >= $start) {
+            $current = $index;
+        }
+    }
+
+    return array_map(fn(int $index, array $step): array => [...$step, $index < $current ? 'done' : ($index === $current ? 'now' : 'next')],
+        array_keys(FLOOR_ROUTINE), FLOOR_ROUTINE);
 }
 
 /** Borrowed plus read inside, since the start. */
@@ -297,29 +387,5 @@ function payments_chart_points(string $from, string $to): array
          WHERE status = 'PAID' AND paid_at >= CAST(? AS DATE) AND paid_at < DATEADD(DAY, 1, CAST(? AS DATE))
          GROUP BY CAST(paid_at AS DATE) ORDER BY day",
         [$from, $to]
-    ));
-}
-
-/** Logins per day for the last two weeks, for the admin. */
-function logins_chart_points(): array
-{
-    $counts = array_column(rows_of(
-        "SELECT CONVERT(CHAR(10), created_at, 23) AS day, COUNT(*) AS logins FROM dbo.libsys_audit_logs
-         WHERE action = 'LOGIN' AND created_at >= DATEADD(DAY, -13, CAST(GETDATE() AS DATE))
-         GROUP BY CONVERT(CHAR(10), created_at, 23)"
-    ), 'logins', 'day');
-
-    return array_map(function (int $back) use ($counts): array {
-        $day = date('Y-m-d', strtotime("-$back days"));
-        return [date('j', strtotime($day)), (int) ($counts[$day] ?? 0), format_date($day)];
-    }, range(13, 0));
-}
-
-/** Accounts by role and status, for the admin. */
-function accounts_by_role(): array
-{
-    return array_map(fn(array $row): array => [label_of($row['name']), $row['accounts']], rows_of(
-        "SELECT r.name, COUNT(*) AS accounts FROM dbo.libsys_users AS u JOIN dbo.libsys_roles AS r ON r.role_id = u.role_id
-         WHERE u.deleted_at IS NULL GROUP BY r.name ORDER BY COUNT(*) DESC"
     ));
 }

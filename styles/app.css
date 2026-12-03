@@ -1338,3 +1338,59 @@ td.row-end { text-align: right; white-space: nowrap; }
 @media (max-width: 40rem) {
     .member-hero { flex-wrap: wrap; }
 }
+
+/* Staff dashboard: Needs attention cards, a quiet row of everyday numbers, then one part per role. */
+.attention { margin-bottom: 1.4rem; }
+.attention .section-head { margin-bottom: .2rem; }
+.attention-list { margin: 0; padding: .4rem 1.4rem; list-style: none; }
+.attention-list li { display: grid; grid-template-columns: auto 1fr auto 9.5rem; align-items: center; gap: 1rem; padding: .9rem 0; border-bottom: 1px solid var(--line); animation: rise .45s var(--ease) both; }
+.attention-list li:last-child { border-bottom: 0; }
+.attention-list li:nth-child(2) { animation-delay: .04s; }
+.attention-list li:nth-child(3) { animation-delay: .08s; }
+.attention-list li:nth-child(n+4) { animation-delay: .12s; }
+.attention-icon { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: .9rem; background: #fdeccb; color: #7a4a00; }
+.tone-bad .attention-icon { background: #fbdfdd; color: var(--late); }
+.attention-text { min-width: 0; }
+.attention-text strong { display: block; font-size: 1rem; }
+.attention-text span { color: var(--muted); font-size: .9rem; }
+.attention-count { min-width: 2.6rem; padding: .2rem .7rem; border-radius: 1rem; background: #fdeccb; color: #7a4a00; font-size: 1.15rem; text-align: center; font-variant-numeric: tabular-nums; }
+.tone-bad .attention-count { background: #fbdfdd; color: var(--late); }
+.attention-list .small-button { justify-self: end; }
+.all-clear { display: flex; align-items: center; gap: 1rem; margin: 0; background: linear-gradient(110deg, #def3e5, #f3faf5); border-color: transparent; }
+.all-clear .disc { background: #fff; color: var(--good); }
+.all-clear strong { font-size: 1.1rem; color: #124d2e; }
+.all-clear p { margin: 0; color: #2e5b40; }
+
+.glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); margin-bottom: 1.4rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); overflow: hidden; }
+.glance-item { display: flex; align-items: center; gap: .75rem; padding: 1rem 1.2rem; border-right: 1px solid var(--line); color: var(--muted); font-size: .88rem; text-decoration: none; transition: background .2s; }
+.glance-item:last-child { border-right: 0; }
+.glance-item:hover { background: var(--rose-soft); }
+.glance-item strong { display: block; color: var(--ink); font-size: 1.35rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.glance-icon { display: grid; flex: none; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--inner); color: var(--accent); }
+
+.activity-list { margin: 0 0 .8rem; padding: 0; list-style: none; }
+.activity-list li { display: flex; align-items: center; gap: .8rem; padding: .7rem 0; border-bottom: 1px solid var(--line); }
+.activity-list li:last-child { border-bottom: 0; }
+.activity-list li > span:nth-child(2) { flex: 1; min-width: 0; }
+.activity-list time { color: var(--muted); font-size: .85rem; white-space: nowrap; }
+
+.routine { margin: 0; padding: 0; list-style: none; }
+.routine li { position: relative; display: grid; grid-template-columns: 5.5rem 1fr auto; align-items: center; gap: .8rem; padding: .65rem 0 .65rem 1.4rem; border-bottom: 1px solid var(--line); }
+.routine li:last-child { border-bottom: 0; }
+.routine li::before { content: ""; position: absolute; left: .2rem; top: 50%; width: .6rem; height: .6rem; border: 2px solid var(--edge); border-radius: 50%; background: #fff; transform: translateY(-50%); }
+.routine li.done { color: var(--muted); }
+.routine li.done::before { border-color: var(--good); background: var(--good); }
+.routine li.now { margin: 0 -.8rem; padding-inline: 2.2rem .8rem; border-radius: .9rem; border-bottom-color: transparent; background: var(--rose-soft); font-weight: 600; }
+.routine li.now::before { left: 1rem; border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 4px rgb(168 38 90 / .18); }
+.routine time { color: var(--muted); font-size: .88rem; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 54rem) {
+    .attention-list li { grid-template-columns: auto 1fr auto; }
+    .attention-list li > :last-child { grid-column: 2 / -1; justify-self: start; }
+    .glance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .glance-item { border-bottom: 1px solid var(--line); }
+    .glance-item:nth-child(2n) { border-right: 0; }
+    .routine li { grid-template-columns: 4.5rem 1fr; }
+    .routine li .small-button { display: none; }
+}
+

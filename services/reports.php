@@ -74,3 +74,16 @@ function report_payments_per_day(string $from, string $to): array
 
     return array_map(fn(array $row): array => [format_date($row['day']), label_of($row['method']), $row['payments'], format_money($row['total'])], $rows);
 }
+
+/** Damaged books on the repair shelf, oldest first. */
+function report_repair(): array
+{
+    $rows = rows_of(
+        "SELECT c.call_no, b.title, c.condition, c.updated_at
+         FROM dbo.libsys_book_copies AS c JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
+         WHERE c.status = 'REPAIR' AND c.deleted_at IS NULL
+         ORDER BY c.updated_at, c.call_no"
+    );
+
+    return array_map(fn(array $row): array => [$row['call_no'], $row['title'], label_of($row['condition']), format_date($row['updated_at'])], $rows);
+}

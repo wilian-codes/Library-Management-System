@@ -47,6 +47,22 @@ try {
 
     echo "-- reports\n"; check('overdue', array_column(report_overdue(), 0) === [] || count(report_overdue()[0]) === 5); $pdo->exec("UPDATE dbo.libsys_borrow_sessions SET due_at='" . date('Y-m-d', strtotime('-4 days')) . " 23:59:59' WHERE user_id={$id('felix.tan')} AND status='OPEN'"); $r = array_values(array_filter(report_overdue(), fn($x) => $x[0] === 'Felix Tan')); check('days late', count($r) >= 1 && $r[0][4] === 4, json_encode($r)); check('missing and lost', count(report_missing_and_lost()) === (int) $one("SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE status IN ('MISSING','LOST') AND deleted_at IS NULL"));
     $from = '2000-01-01'; $to = date('Y-m-d'); check('most used adds both kinds', array_sum(array_column(most_used(500, $from, $to), 'uses')) === (int) $one('SELECT (SELECT COUNT(*) FROM dbo.libsys_loans WHERE borrowed_at IS NOT NULL) + (SELECT COUNT(*) FROM dbo.libsys_in_library_uses)')); check('range counts the whole last day', array_sum(array_column(most_used(500, $to, $to), 'inside')) === 3); check('loans per month', array_sum(array_column(report_loans_per_month($from, $to), 1)) === (int) $one('SELECT COUNT(*) FROM dbo.libsys_loans WHERE borrowed_at IS NOT NULL')); check('payments: paid only', array_sum(array_column(report_payments_per_day($from, $to), 2)) === (int) $one("SELECT COUNT(*) FROM dbo.libsys_transactions WHERE status='PAID'") && report_payments_per_day('2001-01-01', '2001-01-02') === []); check('dashboard still works', count(most_used_books()) === 5 && isset(most_used_books()[0]['title'], most_used_books()[0]['uses']));
+    echo "-- dashboards\n";
+    $states = fn(string $time) => array_column(floor_routine_now($time), 3);
+    check('routine: before opening nothing is now', !in_array('now', $states('06:30'), true) && array_unique($states('06:30')) === ['next']);
+    check('routine: 13:30 is the sweep', $states('13:30')[4] === 'now' && $states('13:30')[3] === 'done' && $states('13:30')[5] === 'next');
+    check('routine: after closing the last step stays now', array_slice($states('23:00'), -1)[0] === 'now');
+    $repair = count(report_repair()); $item = array_values(array_filter(librarian_attention(), fn($x) => $x['title'] === 'Repair shelf'))[0];
+    check('attention: repair count matches the report', $item['count'] === $repair && $repair === (int) $one("SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE status='REPAIR' AND deleted_at IS NULL"));
+    $item = array_values(array_filter(librarian_attention(), fn($x) => $x['title'] === 'Overdue borrowings'))[0];
+    check('attention: overdue counts members, not books', $item['count'] === count(array_unique(array_column(report_overdue(), 0))) && $item['tone'] === 'bad');
+    $alert = (int) $one("SELECT setting_value FROM dbo.libsys_settings WHERE setting_key='reshelve_alert_count'");
+    $full = array_values(array_filter(shelf_assistant_attention(), fn($x) => str_starts_with($x['title'], 'Just returned')))[0];
+    $jr = (int) $one("SELECT COUNT(*) FROM dbo.libsys_book_copies WHERE place='JUST_RETURNED' AND deleted_at IS NULL");
+    check('attention: Just returned only when past the alert', $full['count'] === ($jr > $alert ? $jr : 0));
+    $pdo->exec("UPDATE dbo.libsys_settings SET setting_value=NULL WHERE setting_key='last_job_run_at'");
+    check('attention: nightly job never ran', admin_attention()[0]['count'] === 1 || setting('last_job_run_at') !== '');
+    check('glance: every number links to a page', !array_filter(array_merge(librarian_glance(), shelf_assistant_glance(), admin_glance()), fn($x) => !is_string($x[3]) || !is_file(__DIR__ . '/../../' . strtok($x[3], '?#'))));
 } catch (Throwable $e) { check('no crash', false, $e->getMessage() . ' ' . basename($e->getFile()) . ':' . $e->getLine()); }
 finally { if ($pdo->inTransaction()) { $pdo->rollBack(); } $take(); }
 echo "passed $ok, failed $bad; tables same as before: ", $snap() === $before ? 'yes' : 'NO', "\n";
