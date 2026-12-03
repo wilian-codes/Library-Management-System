@@ -1,4 +1,4 @@
-// The landing page and book page: the arrows of a book row, the covers that follow the mouse, and counting numbers.
+// The landing page and book page: the arrows of a book row, the library card that follows the mouse, and counting numbers.
 const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rail = document.getElementById('rail');
 
@@ -8,19 +8,20 @@ document.querySelectorAll('[data-slide]').forEach((button) => {
     });
 });
 
-// The three covers lean towards the mouse.
-const trio = document.getElementById('trio');
-const panel = trio?.closest('.panel');
-if (trio && panel && !isStill && window.matchMedia('(hover: hover)').matches) {
-    panel.addEventListener('pointermove', (event) => {
-        const box = panel.getBoundingClientRect();
+// The library card turns towards the mouse, and its shine follows it.
+const card = document.getElementById('library_card');
+const cardStage = card?.closest('.card-stage');
+if (card && cardStage && !isStill && window.matchMedia('(hover: hover)').matches) {
+    cardStage.addEventListener('pointermove', (event) => {
+        const box = cardStage.getBoundingClientRect();
         const x = (event.clientX - box.left) / box.width - 0.5;
         const y = (event.clientY - box.top) / box.height - 0.5;
-        trio.style.transform = `perspective(900px) rotateY(${x * 10}deg) rotateX(${y * -8}deg) translate(${x * 14}px, ${y * 10}px)`;
+        card.style.transform = `rotateY(${x * 26}deg) rotateX(${y * -20}deg) translateZ(20px)`;
+        card.style.setProperty('--shine-x', `${(x + 0.5) * 100}%`);
+        card.style.setProperty('--shine-y', `${(y + 0.5) * 100}%`);
     });
-    panel.addEventListener('pointerleave', () => { trio.style.transform = ''; });
+    cardStage.addEventListener('pointerleave', () => { card.style.transform = ''; });
 }
-
 // Numbers count up once they are on screen.
 document.querySelectorAll('[data-count]').forEach((number) => {
     const target = Number(number.dataset.count);

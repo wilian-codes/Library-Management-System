@@ -113,3 +113,34 @@ function public_limits(): array
         'name'
     );
 }
+
+/**
+ * Books for the bookshelf drawn on the landing page: taken in turn from each category, so every shelf shows,
+ * then sorted the way a real shelf is (by code, then title). Each gets a height and width from its id, so the
+ * shelf looks the same on every visit. Decoration only: the page always writes the title too.
+ */
+function shelf_sample(array $books, int $count): array
+{
+    $byCategory = [];
+    foreach ($books as $book) {
+        $byCategory[$book['code']][] = $book;
+    }
+    $picked = [];
+    while (count($picked) < $count && $byCategory) {
+        foreach ($byCategory as $code => $rest) {
+            $picked[] = array_shift($byCategory[$code]);
+            if (!$byCategory[$code]) {
+                unset($byCategory[$code]);
+            }
+            if (count($picked) === $count) {
+                break;
+            }
+        }
+    }
+    usort($picked, fn(array $one, array $two): int => [$one['code'], $one['title']] <=> [$two['code'], $two['title']]);
+
+    return array_map(fn(array $book): array => $book + [
+        'spine_height' => 'spine-h' . (crc32($book['title']) % 4 + 1),
+        'spine_width' => 'spine-w' . ($book['book_id'] % 3 + 1),
+    ], $picked);
+}

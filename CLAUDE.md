@@ -122,6 +122,7 @@ index.php     → public landing page
 - Book detail: cover, author, description, and where each copy is right now: "On shelf, COOK 41", "Just returned shelf", "Available, ask at the desk" (still on the hold shelf), "On loan, back by Dec 12", "Not available right now".
 - Guests never see barcodes or borrowers. An overdue copy shows only "On loan", because a past date would be a wrong promise. Books without copies are hidden.
 - Library rules, hours and plans. "Sign up" and "Log in to borrow" buttons.
+- **The landing page** (`components/landing.php`, Dec 3): a dark hero with a catalog search, shelf chips and a bookshelf drawn from real books (`shelf_sample()`, spines in their shelf colour and call number order, each a link), a band of shelf codes, live counts, the new books, three passes (visitor, employee, member; guests only), how it works beside a library card that turns with the mouse (a real QR code of a sample number), the shelves, the visit, the rules, and a closing call to action.
 
 ### 4.2 Login / Sign up
 - **Employee sign-up**: employee number, name, email, password. The system checks the `libsys_employees` list: the number exists, the last name matches, the employee is active, and the number isn't linked to another account. Then email verification, and the account is active. No librarian approval. If there's no match: "Ask at the library desk."
