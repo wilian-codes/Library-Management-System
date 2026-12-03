@@ -1255,3 +1255,86 @@ td.row-end { text-align: right; white-space: nowrap; }
 .code-input::placeholder { color: #d4ccd0; }
 .code-resend { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem; margin-top: 1rem; }
 .code-resend button.plain { margin: 0; padding: 0; border: 0; background: none; color: var(--accent); font-weight: 600; text-decoration: underline; box-shadow: none; }
+
+/* ---- Book page: Copies and History tabs, the borrowing history and each loan's Details box ---- */
+.book-tabs > .tabs { margin-bottom: 1.2rem; }
+.tabs button[role="tab"] { display: inline-flex; align-items: center; gap: .45rem; padding: .48rem 1.1rem; border: 0; border-radius: 2rem; background: transparent; box-shadow: none; color: var(--muted); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .25s, color .25s; }
+.tabs button[role="tab"] { margin: 0; line-height: inherit; }
+.tabs button[role="tab"]:hover { background: rgb(0 0 0 / .04); color: var(--ink); transform: none; }
+.tabs button[role="tab"]:active { transform: none; }
+.tabs button[role="tab"] .count-pill { margin-left: 0; background: var(--card); }
+.tabs button[role="tab"][aria-selected="true"]:hover { background: var(--ink); }
+.tabs button[role="tab"][aria-selected="true"] { background: var(--ink); color: #fff; }
+.tabs button[role="tab"][aria-selected="true"] .count-pill { background: rgb(255 255 255 / .18); color: #fff; }
+[data-tab-set]:not(.is-tabbed) > [role="tablist"] { display: none; }
+
+.stat-tiles.five { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: .4rem; }
+.stat-tiles > div { position: relative; }
+.tile-icon { position: absolute; top: .75rem; right: .8rem; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--card); color: var(--muted); }
+.tile-icon .icon { width: 1rem; height: 1rem; }
+.stat-tiles .is-warn .tile-icon { color: #b7791f; }
+.stat-tiles .is-bad .tile-icon { color: var(--late); }
+
+.loan-history { margin-top: .6rem; }
+.loan-history td { vertical-align: middle; }
+.mini-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+.mini-chip { display: inline-block; padding: .12rem .55rem; border: 1px solid var(--line); border-radius: 2rem; background: var(--inner); color: var(--muted); font-size: .78rem; font-weight: 600; }
+.mini-chip.is-bad { border-color: #f3c9c5; background: #fff3f2; color: var(--late); }
+
+.copy-history { margin: 1rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.copy-history > summary { display: flex; align-items: center; gap: .6rem; padding: .7rem 0; cursor: pointer; list-style: none; }
+.copy-history > summary::-webkit-details-marker { display: none; }
+.copy-history > summary h3 { margin: 0; }
+.copy-history > summary::after { content: "+"; margin-left: auto; color: var(--muted); font-size: 1.2rem; }
+.copy-history[open] > summary::after { content: "\2013"; }
+.copy-history[open] { padding-bottom: .8rem; }
+
+.loan-timeline { position: relative; display: grid; gap: .9rem; margin: .7rem 0 0; padding: 0 0 0 1.4rem; list-style: none; }
+.loan-timeline::before { content: ""; position: absolute; top: .4rem; bottom: .4rem; left: .38rem; width: 2px; background: var(--line); }
+.loan-timeline li { position: relative; display: grid; gap: .1rem; }
+.loan-timeline li::before { content: ""; position: absolute; top: .3rem; left: -1.4rem; width: .8rem; height: .8rem; border: 2px solid var(--card); border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 1px var(--line); }
+.loan-timeline li.is-done::before { background: var(--good); }
+.loan-timeline li.is-next::before { background: var(--card); box-shadow: 0 0 0 2px var(--muted); }
+.loan-timeline li.is-bad::before { background: var(--late); }
+.loan-timeline span { color: var(--muted); font-size: .88rem; }
+
+.sheet-section { margin: 1.4rem 0 .5rem; color: var(--muted); font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; }
+.penalty-items { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.penalty-items li { padding: .8rem 1rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--inner); }
+.penalty-items p { margin: .3rem 0 0; }
+.penalty-top { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+
+@media (max-width: 64rem) {
+    .stat-tiles.five { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 40rem) {
+    .stat-tiles.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.cell-sub.is-late { color: var(--late); font-weight: 600; }
+.account-facts { margin-top: 1rem; }
+
+/* ---- Member page (pages/member.php): a header, five figures, then history on the left and penalties on the right ---- */
+.member-hero { display: flex; align-items: center; gap: 1.2rem; }
+.member-hero > div { flex: 1; min-width: 0; }
+.member-hero h1 { margin: .1rem 0 .2rem; }
+.member-hero .muted { margin: 0; }
+.member-hero .avatar.big { margin: 0; width: 4.4rem; height: 4.4rem; font-size: 1.4rem; }
+.member-tiles { margin: 1rem 0 1.2rem; }
+.stat-tiles .tile-text { padding-right: 2.2rem; font-size: 1.05rem; line-height: 1.3; }
+.member-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem); gap: 1.2rem; align-items: start; }
+.member-layout > .stack { display: grid; gap: 1.2rem; min-width: 0; }
+.member-layout h2 { display: flex; align-items: center; gap: .3rem; }
+.block-list { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.block-list li { display: grid; gap: .25rem; justify-items: start; padding: .7rem .9rem; border-radius: .8rem; background: var(--inner); }
+.past-list { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.past-list li { padding: .75rem .9rem; border: 1px solid var(--line); border-radius: .9rem; }
+.past-list p { margin: .3rem 0 0; }
+.member-layout .violation-list { margin-top: .4rem; }
+.member-layout .violation-list p { margin: .35rem 0 0; }
+@media (max-width: 72rem) {
+    .member-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 40rem) {
+    .member-hero { flex-wrap: wrap; }
+}

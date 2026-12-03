@@ -1,5 +1,6 @@
 <?php
-// One copy's Details box on the book page. Needs $copy (a row of book_copies()). The buttons depend on its status.
+// One copy's Details box on the book page. Needs $copy (a row of book_copies()) and $history (book_loan_history()).
+// The buttons depend on its status.
 // Variables of this file start with $copyBox, because it shares them with the page.
 $copyBox = "copy_{$copy['copy_id']}";
 $copyBoxWithdrawn = $copy['deleted_at'] !== null;
@@ -35,6 +36,12 @@ $copyBoxForm = function (string $action, string $confirm = '', bool $isDanger = 
             <dt>Condition</dt><dd><?= e(label_of($copy['condition'])) ?></dd>
         <?php endif; ?>
     </dl>
+
+    <?php $copyBoxHistory = array_values(array_filter($history, fn(array $copyBoxLoan): bool => (int) $copyBoxLoan['copy_id'] === (int) $copy['copy_id'])); ?>
+    <details class="copy-history">
+        <summary><h3>History</h3><span class="count-pill"><?= e(count($copyBoxHistory)) ?></span><span class="muted-small">who borrowed this copy, and any penalties</span></summary>
+        <?php loan_history_table($copyBoxHistory, 'copy'); ?>
+    </details>
 
     <?php if ($copyBoxWithdrawn): ?>
         <p class="muted">For a copy that turned up, or was withdrawn by mistake. It gets a new call number and label.</p>

@@ -74,32 +74,6 @@ function find_user(string $publicId, bool $lock = false): ?array
     );
 }
 
-function user_loans(int $userId): array
-{
-    return rows_of(
-        "SELECT TOP 50 b.title, c.call_no, l.status, l.created_at, l.borrowed_at, l.returned_at, l.return_condition, s.due_at,
-                i.first_name AS issued_by, v.first_name AS received_by
-         FROM dbo.libsys_borrow_sessions AS s
-         JOIN dbo.libsys_loans AS l ON l.session_id = s.session_id
-         JOIN dbo.libsys_book_copies AS c ON c.copy_id = l.copy_id
-         JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
-         LEFT JOIN dbo.libsys_users AS i ON i.user_id = l.issued_by
-         LEFT JOIN dbo.libsys_users AS v ON v.user_id = l.received_by
-         WHERE s.user_id = ?
-         ORDER BY l.created_at DESC, l.loan_id DESC",
-        [$userId]
-    );
-}
-
-function user_penalties(int $userId): array
-{
-    return rows_of(
-        'SELECT TOP 50 penalty_id, type, status, reason, starts_at, ends_at, resolution_note
-         FROM dbo.libsys_penalties WHERE user_id = ? ORDER BY starts_at DESC, penalty_id DESC',
-        [$userId]
-    );
-}
-
 function user_payments(int $userId): array
 {
     return rows_of(

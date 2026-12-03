@@ -2,7 +2,7 @@
 // User management, for the admin. Everything happens in boxes on this page: add, change, deactivate, archive and restore.
 // The account's own page (pages/user.php) keeps its full borrowing, penalty and payment history.
 require __DIR__ . '/../services/bootstrap.php';
-require __DIR__ . '/../services/users.php';
+require_once __DIR__ . '/../services/users.php';
 require __DIR__ . '/../components/field.php';
 require __DIR__ . '/../components/pagination.php';
 
@@ -165,7 +165,10 @@ require __DIR__ . '/../components/header.php';
                     </form>
 
                     <div class="sheet-actions user-actions">
-                        <a class="button light" href="<?= e(url("pages/user.php?id={$row['public_id']}")) ?>">Full history</a>
+                        <?php if ($row['status'] !== 'PENDING'): ?>
+                            <a class="button light" href="<?= e(url("pages/member.php?id={$row['public_id']}")) ?>">Full history</a>
+                        <?php endif; ?>
+                        <a class="button light" href="<?= e(url("pages/user.php?id={$row['public_id']}")) ?>">Account page</a>
                         <?php
                         if ($isInactive) {
                             $button('activate', $row['public_id'], 'Activate', 'plain');
