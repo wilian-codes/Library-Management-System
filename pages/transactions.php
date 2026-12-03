@@ -137,7 +137,12 @@ require __DIR__ . '/../components/header.php';
                         <p class="muted-small">By <?= e("{$row['voider']} {$row['voider_last']}") ?> on <?= e(format_time($row['voided_at'])) ?>. What it paid for was undone.</p>
                     </div>
                 <?php elseif ($row['method'] === 'ONLINE' && $row['status'] === 'PENDING'): ?>
-                    <p class="note-box">Online payments are not used for now. Ask the member to pay at the desk instead.</p>
+                    <p class="note-box">Still waiting for PayMongo. Check payment asks PayMongo again: a paid one starts the membership, an expired one becomes Failed.</p>
+                    <form id="<?= e($box) ?>_check" method="post" data-api="<?= e(url('api/payments.php')) ?>">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="check">
+                        <input type="hidden" name="id" value="<?= e($row['public_id']) ?>">
+                    </form>
                 <?php endif; ?>
 
                 <?php if ($voidProblem === null): ?>
@@ -156,6 +161,9 @@ require __DIR__ . '/../components/header.php';
                 <div class="sheet-foot">
                     <?php if ($voidProblem === null): ?>
                         <button class="danger push-left" type="submit" form="<?= e($box) ?>_void">Void</button>
+                    <?php endif; ?>
+                    <?php if ($row['method'] === 'ONLINE' && $row['status'] === 'PENDING'): ?>
+                        <button class="plain" type="submit" form="<?= e($box) ?>_check">Check payment</button>
                     <?php endif; ?>
                     <?php if ($row['status'] === 'PAID'): ?>
                         <button class="plain" type="button" data-receipt="<?= e(json_encode(payment_receipt($row))) ?>"><?= icon('log') ?>Print receipt</button>

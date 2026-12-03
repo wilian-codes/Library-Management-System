@@ -11,7 +11,7 @@ $one = fn($s) => $pdo->query($s)->fetchColumn();
 $snap = fn() => implode('/', array_map(fn($t) => $one("SELECT CONCAT(COUNT(*),':',CHECKSUM_AGG(BINARY_CHECKSUM(*))) FROM dbo.libsys_$t"), ['loans', 'borrow_sessions', 'book_copies', 'memberships', 'penalties', 'notifications', 'settings', 'transactions']));
 $undo = function (callable $f) use ($pdo, $take) { $pdo->exec('SAVE TRANSACTION u'); try { $f(); } catch (Throwable $e) { check('no crash', false, $e->getMessage() . ' ' . basename($e->getFile()) . ':' . $e->getLine()); } $pdo->exec('ROLLBACK TRANSACTION u'); $take(); };
 $id = fn($n) => (int) $one("SELECT user_id FROM dbo.libsys_users WHERE email='$n@example.com'");
-$M = fn($n) => load_member('u.email', "$n@example.com"); $staff = fn($n) => ['user_id' => $M($n)['user_id'], 'role' => $M($n)['role']];
+$M = fn($n) => load_member('u.email', "$n@example.com"); $staff = fn($n) => array_intersect_key($M($n), array_flip(['user_id', 'role', 'first_name', 'last_name']));
 $msgs = fn($u, $t) => rows_of('SELECT title, body, emailed_at FROM dbo.libsys_notifications WHERE user_id=? AND type=? ORDER BY notification_id DESC', [$u, $t]);
 $pens = fn($u, $t, $st = 'ACTIVE') => rows_of('SELECT penalty_id, reason, starts_at, ends_at, loan_id FROM dbo.libsys_penalties WHERE user_id=? AND type=? AND status=? ORDER BY penalty_id DESC', [$u, $t, $st]);
 $st = fn($c) => $one("SELECT CONCAT(status,'+',place) FROM dbo.libsys_book_copies WHERE copy_id=$c");

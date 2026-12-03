@@ -11,7 +11,6 @@ $isEmployee = ($_GET['type'] ?? 'employee') !== 'outsider';
 $type = $isEmployee ? 'EMPLOYEE' : 'OUTSIDER';
 $values = $errors = [];
 $message = '';
-$done = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     [$values, $errors] = check_signup($type, $_POST);
@@ -22,7 +21,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = 'Please check the marked fields.';
     } else {
         $message = sign_up($type, $values, $_POST['password']) ?? '';
-        $done = $message === '';
+        if ($message === '') {
+            // The same for a known email: its owner gets an email instead, and no code here will ever work.
+            $_SESSION['verify_email'] = $values['email'];
+            redirect('auth/verify_email.php?sent=1');
+        }
     }
 }
 
@@ -33,13 +36,6 @@ require __DIR__ . '/../components/auth_side.php';
 <main class="auth">
     <?php auth_side('Borrow books, skip the paperwork.', $isEmployee ? 'LRN employees borrow for free. Use the employee number on your company ID.' : 'Read inside for free. A membership lets you borrow and take books home.'); ?>
     <section class="auth-form">
-    <?php if ($done): ?>
-        <span class="disc big"><?= icon('check') ?></span>
-        <h1>Check your email</h1>
-        <p>We sent a link to <strong><?= e($values['email']) ?></strong>. Open it to finish signing up.</p>
-        <p class="muted">No email? Check the address, or log in to get a new link.</p>
-        <p><a class="button" href="<?= e(url('auth/login.php')) ?>">Log in</a></p>
-    <?php else: ?>
         <h1>Sign up</h1>
         <p class="muted">Already have an account? <a href="<?= e(url('auth/login.php')) ?>">Log in</a></p>
         <nav class="tabs" aria-label="Account type">
@@ -80,7 +76,6 @@ require __DIR__ . '/../components/auth_side.php';
             <?php endif; ?>
             <button class="wide" type="submit">Sign up</button>
         </form>
-    <?php endif; ?>
     </section>
 </main>
 <?php require __DIR__ . '/../components/footer.php'; ?>

@@ -860,7 +860,7 @@ dialog .member-head .avatar.big { margin: 0; width: 3.4rem; height: 3.4rem; font
 @media (max-width: 64rem) {
     /* The top bar's links move into a menu that slides in from the right */
     .glass .nav-button, .glass .nav-close { display: grid; }
-    .nav-button { margin-left: auto; }
+    .glass .nav-button { margin-left: auto; }   /* on the right, the side the menu slides in from */
     .nav-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; flex-direction: column; align-items: stretch; gap: 1.2rem; width: min(20rem, 86vw); padding: 1rem 1.2rem 1.6rem; overflow-y: auto; background: var(--ink); box-shadow: -20px 0 50px rgb(0 0 0 / .35); transform: translateX(105%); visibility: hidden; transition: transform .35s var(--ease), visibility 0s .35s; animation: none; }
     .glass.open .nav-panel { transform: none; visibility: visible; transition: transform .35s var(--ease); }
     .glass::after { content: ""; position: fixed; inset: 0; z-index: 35; background: rgb(24 21 26 / .5); opacity: 0; pointer-events: none; transition: opacity .3s; }
@@ -1246,3 +1246,12 @@ td.row-end { text-align: right; white-space: nowrap; }
     .policy-layout.is-tabbed .policy-tabs { position: static; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); }
     .setting-row, .setting-row.is-compact { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* QR codes (services/qr.php): sharp square cells at any size */
+.qr-svg { shape-rendering: crispEdges; }
+
+/* Email code page: big spaced digits, and the "send a new code" line */
+.code-input { font: 700 1.6rem/1.2 Consolas, Menlo, monospace; letter-spacing: .5em; text-align: center; }
+.code-input::placeholder { color: #d4ccd0; }
+.code-resend { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem; margin-top: 1rem; }
+.code-resend button.plain { margin: 0; padding: 0; border: 0; background: none; color: var(--accent); font-weight: 600; text-decoration: underline; box-shadow: none; }

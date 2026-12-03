@@ -211,51 +211,56 @@ function free_expired_signups(string $email, ?int $employeeId, ?string $phone): 
 // Email verification
 // ---------------------------------------------------------------------------
 
+/** Emails a 6-digit code. Nothing is sent if a code went out moments ago (TOKEN_WAIT_MINUTES). */
 function send_verification(int $userId, string $email): void
 {
-    $token = create_token($userId, TOKEN_VERIFY);
+    $code = create_token($userId, TOKEN_VERIFY);
 
-    if ($token !== null) {
+    if ($code !== null) {
         send_mail(
             $email,
-            'Verify your email for ' . setting('library_name'),
-            "Open this link and enter your password to finish signing up:\r\n\r\n" . mail_link("auth/verify_email.php?token=$token")
-            . "\r\n\r\nIt works for " . setting_int('verify_link_hours') . " hours. If you did not sign up, ignore this email.",
-            'Welcome',
-            ['Verify my email']
+            'Your code for ' . setting('library_name'),
+            "Your code to verify this email:\r\n\r\n$code\r\n\r\n"
+            . 'Type it on the library website, on the page that asked for it. If you closed that page, log in and it opens again.'
+            . "\r\n\r\nIt works for " . setting_int('verify_code_minutes') . ' minutes. Never share it: library staff will never ask for it.'
+            . "\r\n\r\nIf you did not sign up, ignore this email. Nothing happens without the code.",
+            'Welcome'
         );
     }
 }
 
+/** What the code page says for every wrong case, so it never shows whether an email has an account. */
+const CODE_WRONG = 'That code is wrong or expired. Check the newest email, or send a new code.';
+
 /**
- * The password is asked again because anyone can type someone else's email at sign-up.
- * Without it, the owner's click would switch on an account whose password a stranger knows.
+ * Finishes signing up with the emailed code. No password is needed: only someone who can read the inbox
+ * knows the code, so a stranger who typed someone else's email can't switch the account on.
  * Returns an error, or null when the account is active.
  */
-function verify_email(string $token, #[SensitiveParameter] string $password): ?string
+function verify_email(string $email, mixed $typedCode): ?string
 {
-    $expired = 'This link is wrong, used or expired. Log in to get a new one.';
-    $userId = token_user($token, TOKEN_VERIFY);
-
-    if ($userId === null) {
-        return $expired;
+    $code = clean_code($typedCode);
+    if ($code === null) {
+        return 'Enter the 6 digits from the email.';
     }
 
-    $statement = db()->prepare("SELECT password_hash FROM dbo.libsys_users WHERE user_id = ? AND status = 'PENDING'");
-    $statement->execute([$userId]);
-    $hash = $statement->fetchColumn();
+    return in_transaction(function () use ($email, $code): ?string {
+        // Lock the account first (the usual order: users, then their tokens).
+        $statement = db()->prepare(
+            "SELECT user_id FROM dbo.libsys_users WITH (UPDLOCK, HOLDLOCK) WHERE email = ? AND status = 'PENDING' AND deleted_at IS NULL"
+        );
+        $statement->execute([$email]);
+        $userId = $statement->fetchColumn();
+        $statement->closeCursor();
 
-    if ($hash === false) {
-        return $expired;
-    }
-    if (!count_login_try($userId) || !password_verify($password, $hash)) {
-        audit_log($userId, 'LOGIN_FAILED', 'auth', $userId, null, ['reason' => 'wrong password at verification']);
-        return 'The password is wrong, or there were too many tries. Try again later.';
-    }
+        if ($userId === false) {
+            return CODE_WRONG;
+        }
+        $userId = (int) $userId;
 
-    return in_transaction(function () use ($token, $userId, $expired): ?string {
-        if (!use_token($token, TOKEN_VERIFY)) {
-            return $expired;
+        if (!use_code($userId, $code)) {
+            audit_log($userId, 'LOGIN_FAILED', 'auth', $userId, null, ['reason' => 'wrong email code']);
+            return CODE_WRONG;
         }
 
         db()->prepare(

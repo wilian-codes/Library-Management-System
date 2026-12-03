@@ -54,8 +54,7 @@ foreach ($examples as [$type, $title, $body]) {
     $write(strtolower($type), mail_html($title, "Hello Ana,\n\n$body", $label, [$buttonText, mail_link($page)], mail_library()));
 }
 
-$link = mail_link('auth/verify_email.php?token=example');
-$write('verify_email', mail_html('Verify your email for ' . setting('library_name'), "Open this link and enter your password to finish signing up:\r\n\r\n$link\r\n\r\nIt works for 24 hours. If you did not sign up, ignore this email.", 'Welcome', ['Verify my email'], mail_library()));
+$write('verify_email', mail_html('Your code for ' . setting('library_name'), "Your code to verify this email:\r\n\r\n482915\r\n\r\nType it on the library website, on the page that asked for it. If you closed that page, log in and it opens again.\r\n\r\nIt works for 15 minutes. Never share it: library staff will never ask for it.\r\n\r\nIf you did not sign up, ignore this email. Nothing happens without the code.", 'Welcome', null, mail_library()));
 $link = mail_link('auth/reset_password.php?token=example');
 $write('reset_password', mail_html('Choose a password for ' . setting('library_name'), "You asked to reset your password.\r\n\r\nTo choose a new password, open this link:\r\n\r\n$link\r\n\r\nIt works for 30 minutes. If this was not you, ignore this email.", 'Your account', ['Choose a password'], mail_library()));
 $write('password_changed', mail_html('Your password was changed', 'Your ' . setting('library_name') . ' password was changed. If this was not you, ask at the library desk.', 'Your account', null, mail_library()));

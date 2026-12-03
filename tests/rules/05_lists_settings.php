@@ -84,7 +84,7 @@ try {
     check('plan being paid not deleted, new one is', isset(delete_item($me, $P, $m1)['']) && save_item($me, $P, null, ['name' => '6 months', 'months' => '6', 'price' => '300', 'is_active' => '1']) === [] && delete_item($me, $P, $idOf('membership_plans', 'plan_id', 'months=6')) === []);
 
     echo "-- settings\n"; $G = settings_by_group(); $form = fn($g) => array_column($G[$g], 'setting_value', 'setting_key');
-    check('41 settings in 10 groups', count($G) === 10 && array_sum(array_map('count', $G)) === 41);
+    check('42 settings in 10 groups', count($G) === 10 && array_sum(array_map('count', $G)) === 42);
     foreach (array_diff(array_keys($G), ['System']) as $g) { $n = $logs(); check("$g: saving it unchanged changes nothing", save_settings($me, $g, $form($g)) === [] && $logs() === $n, json_encode(save_settings($me, $g, $form($g)))); }
     check('change and log', save_settings($me, 'Requests', ['pickup_days' => '5'] + $form('Requests')) === [] && $one("SELECT setting_value FROM dbo.libsys_settings WHERE setting_key='pickup_days'") === '5' && [$log()['module'], $log()['record_id'], $log()['o'], $log()['n']] === ['settings', 'pickup_days', '{"value":"3"}', '{"value":"5"}'] && (int) $one("SELECT updated_by FROM dbo.libsys_settings WHERE setting_key='pickup_days'") === $me['user_id']);
     foreach (['0', '31', 'abc', '-5', '1.5', '', ['5']] as $v) { check('pickup_days ' . json_encode($v) . ' refused', isset(save_settings($me, 'Requests', ['pickup_days' => $v] + $form('Requests'))['pickup_days'])); }

@@ -19,8 +19,8 @@ node_modules/
 # Company logo and photos, never in the public repository
 assets/brand/
 
-# The card signing key the library makes for itself when the config has none
-storage/card.key
+# Secret keys the library makes for itself (storage/app.key: email codes)
+storage/*.key
 
 # Uploaded book covers (the folder and its rules stay)
 assets/covers/*

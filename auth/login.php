@@ -32,13 +32,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('pages/dashboard.php');
         }
 
-        // The password was right, so it is safe to send a new link.
+        // The password was right, so it is safe to send a new code and open the code page.
         if ($login['result'] === LOGIN_PENDING) {
             send_verification($login['user_id'], $email);
+            $_SESSION['verify_email'] = $email;
+            redirect('auth/verify_email.php?sent=1');
         }
 
         $message = match ($login['result']) {
-            LOGIN_PENDING => 'Please verify your email first. Check your email for the link.',
             LOGIN_INACTIVE => 'This account is not active. Ask at the library desk.',
             default => 'The email or password is wrong, or there were too many tries. After '
                 . setting_int('login_max_failures') . ' wrong tries, wait ' . setting_int('login_lock_minutes') . ' minutes.',

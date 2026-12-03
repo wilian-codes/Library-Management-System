@@ -67,6 +67,7 @@ There is **no return box**. Borrowed books are only accepted at the desk, by a p
 | Book data | Google Books API, ISBN lookup: `GET https://www.googleapis.com/books/v1/volumes?q=isbn:<isbn>`. Books can always be typed in by hand instead |
 | Desk hardware | One USB 2D barcode scanner. It reads book barcodes and the QR code on a member's card, and types into the page like a keyboard. Card numbers can also be typed |
 | Floor hardware | Any phone or tablet with a browser. Staff tap or type call numbers. The desk has a "Scan with a camera" box for a phone or tablet (browsers with BarcodeDetector, on https:// or localhost); the USB scanner stays the main way |
+| QR codes | chillerlan/php-qrcode 6.0.1 with php-settings-container 3.3.0 (MIT), copied into `lib/` and loaded by `services/autoload.php` (no Composer) |
 | Optional | Node / Express / Hono, only if really needed (YAGNI) |
 
 - Phones must reach the PC over the local network, not `localhost`. Outsiders using it from home would need real hosting, which is outside the demo.
@@ -102,7 +103,7 @@ jobs/         → nightly script for Windows Task Scheduler
 pages/        → screens (dashboard, desk, floor work, books, users, transactions, audit logs)
 scripts/      → page JavaScript (fetch calls, table rendering, scanner input)
 services/     → rule checks and policy logic (can_borrow, penalties, call numbers)
-lib/          → code by others, unchanged, with its license (PHPMailer)
+lib/          → code by others, unchanged, with its license (PHPMailer, php-qrcode, php-settings-container)
 storage/      → files the server writes (saved emails), never opened by the browser
 styles/       → Tailwind output / custom CSS
 tests/        → automatic tests, terminal only (`php tests/run.php`)
@@ -129,12 +130,12 @@ index.php     → public landing page
 - A privacy notice with consent at sign-up: what we collect and why. The account saves when they agreed (`privacy_consent_at`) and which notice they agreed to (`privacy_notice_version`). If the notice changes, members accept the new version at their next login.
 - One account per email, per phone number and per employee number. A deleted account frees all three. An account **can't be deleted or closed** while it has an open borrowing or an active penalty.
 - Passwords with `password_hash()` / `password_verify()`, session regenerated on login, forgot-password by email.
-- **Verification asks for the sign-up password**, because anyone can type someone else's email. Forgot-password also verifies a waiting account, since opening that link proves the email.
+- **Verification is a 6-digit code** (Dec 3). Sign-up and a login of a waiting account send a code and open `auth/verify_email.php`, which knows the email from the session. No password is asked: only someone who reads the inbox knows the code, so a stranger who typed someone else's email can't switch the account on. A code works for 15 minutes (`verify_code_minutes`), stops after 5 wrong tries, and a new one cancels the old one ("send a new code", at most one a minute). Only an HMAC of the code is stored, keyed with `storage/app.key`, which the app makes on first use (git-ignored). Every wrong case shows the same message, so the page never tells whether an email has an account. Forgot-password also verifies a waiting account, since opening that link proves the email. Accounts the admin creates still get a link, because they must choose a password.
 - **Known emails stay private**: signing up with an email that already has an account shows the same page, and its owner gets an email instead.
 - Employee accounts use the name on the employee list. Phone numbers are saved one way (09xx-xxx-xxxx) so the same phone can't be used twice.
-- **Never verified**: once its link expired, a sign-up no longer blocks its email, phone or employee number. It is soft deleted when someone signs up with one of them.
+- **Never verified**: after `verify_link_hours` (24), once no code works anymore, a sign-up no longer blocks its email, phone or employee number. It is soft deleted when someone signs up with one of them.
 - A password reset logs out the account's other sessions.
-- Passwords have at least 8 characters. Verification links work for 24 hours, reset links for 30 minutes, and an unattended page is logged out after 30 minutes (settings).
+- Passwords have at least 8 characters. Email codes work for 15 minutes, reset links for 30 minutes, and an unattended page is logged out after 30 minutes (settings).
 - **Login lock**: 5 wrong passwords in a row lock the account's login for 15 minutes (settings). The message never says whether the email exists.
 - Successful and failed logins go to the audit logs.
 
@@ -173,7 +174,7 @@ index.php     → public landing page
 - A request reserves a copy already at the hold shelf first, then one on a shelf, then one on the Just returned shelf.
 - Closing a REPLACEMENT (received, paid, found or waived) also closes its HR referral or membership cancellation. HR is told when a referral closes.
 - A membership is sold at the price the librarian saw. If it changed meanwhile, the sale stops.
-- The QR code is made by our own `services/qr.php` (no library). The card's QR code holds only the card number (e.g. 3F2A-91C0-7B44, the start of the member's public id), so it is small, scans fast and can be typed when the scanner or camera is down.
+- QR codes are made by `qr_svg()` in `services/qr.php`, with chillerlan/php-qrcode (error level M). It returns plain SVG markup with fill attributes: no `data:` address and no `<style>` block, which the Content-Security-Policy would block. The card's QR code holds only the card number (e.g. 3F2A-91C0-7B44, the start of the member's public id), so it is small, scans fast and can be typed when the scanner or camera is down.
 
 ### 4.6 Floor work, shelf assistant
 - **Sweeps** are part of **Return** at the desk: a book that isn't out counts as read inside. **Reshelve** is a checklist of the Just returned shelf at the end of the day: tick each book as it goes in; Finish marks the unticked ones missing and shows a summary. **Shelf checks** are a checklist of every copy that should be on the shelf; Finish marks the unticked ones missing and shows a summary, and every check is kept in a history table. Books that belong elsewhere are typed by call number, several at once (one per line), each saved on its own.
@@ -571,7 +572,7 @@ Saves `last_job_run_at` and catches up on everything since then if the PC was of
 8. Anonymize accounts closed (`deleted_at`) longer than `account_retention_months` ago.
 
 ### Settings keys
-41 keys. Their labels, limits and starting values are in `database/001_create_tables.sql` (and `003_category_colours_and_renew_window.sql`).
+42 keys. Their labels, limits and starting values are in `database/001_create_tables.sql` (and `003_category_colours_and_renew_window.sql`, `004_email_codes.sql`).
 - **General**: `library_name`, `opening_hours`, `contact_email` (mock), `contact_phone` (mock), `library_rules`, `hr_email` (mock), `email_enabled` (on)
 - **Requests**: `online_requests_enabled` (on), `pickup_days` (3), `missed_pickup_limit` (3), `missed_pickup_window_days` (90), `request_pause_days` (30)
 - **Reminders**: `due_reminder_days` (2), `membership_reminder_days` (7)
@@ -579,7 +580,7 @@ Saves `last_job_run_at` and catches up on everything since then if the PC was of
 - **Lost books**: `lost_after_overdue_days` (30), `lost_counts_as_days` (30), `replacement_days` (30), `allow_lost_book_payment` (on), `missing_to_lost_days` (30), `missing_check_limit` (2)
 - **Floor work**: `reshelve_alert_count` (30), `reshelve_skip_limit` (2)
 - **Payments**: `online_payments_enabled` (on), `payment_pending_hours` (24), `membership_renew_days` (30)
-- **Security**: `login_max_failures` (5), `login_lock_minutes` (15), `password_min_length` (8), `session_timeout_minutes` (30), `verify_link_hours` (24), `reset_link_minutes` (30). (`qr_valid_minutes` was removed by `database/002_remove_card_code_minutes.sql`.)
+- **Security**: `login_max_failures` (5), `login_lock_minutes` (15), `password_min_length` (8), `session_timeout_minutes` (30), `verify_code_minutes` (15), `verify_link_hours` (24, how long an unverified sign-up holds its email), `reset_link_minutes` (30). (`qr_valid_minutes` was removed by `database/002_remove_card_code_minutes.sql`.)
 - **Privacy**: `privacy_notice`, `privacy_notice_version` (1.0), `account_retention_months` (12)
 - **System** (not editable): `last_job_run_at`
 

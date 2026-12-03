@@ -9,6 +9,7 @@ $dir = "$root/storage/mail"; $old = glob("$dir/*.txt") ?: [];
 $mails = function () use ($dir, $old) { $l = array_values(array_diff(glob("$dir/*.txt") ?: [], $old)); usort($l, fn($a, $b) => filemtime($a) <=> filemtime($b)); return $l; };
 $take = function () use ($mails) { $out = []; foreach ($mails() as $f) { $out[] = file_get_contents($f); unlink($f); } return $out; };
 $tok = fn($m) => preg_match('/token=([0-9a-f]{64})/', $m, $x) ? $x[1] : '';
+$code = fn($m) => preg_match('/^(\d{6})\r?$/m', $m, $x) ? $x[1] : '';   // the code alone on its line
 $one = fn($s) => $pdo->query($s)->fetchColumn();
 $snap = fn() => $pdo->query("SELECT CONCAT((SELECT COUNT(*) FROM dbo.libsys_audit_logs),'/',(SELECT COUNT(*) FROM dbo.libsys_user_tokens),'/',(SELECT CHECKSUM_AGG(BINARY_CHECKSUM(*)) FROM dbo.libsys_users))")->fetchColumn();
 $age = fn() => $pdo->exec("UPDATE dbo.libsys_user_tokens SET created_at=DATEADD(MINUTE,-3,created_at)");
@@ -39,25 +40,28 @@ try {
     check('pending employee member, name from the list', [$r['status'], $r['role'], $r['type'], $r['last_name'], $r['phone'], $r['identity_verified_at']] === ['PENDING', 'MEMBER', 'EMPLOYEE', 'Perez', null, null], json_encode($r));
     check('consent saved', $r['privacy_consent_at'] !== null && $r['privacy_notice_version'] === '1.0');
     check('sign-up logged without email', $one("SELECT TOP 1 new_values FROM dbo.libsys_audit_logs WHERE user_id=$id AND action='CREATE'") === '{"status":"PENDING","member_type":"EMPLOYEE"}');
-    $m = $take(); $t = $tok($m[0] ?? '');
-    check('one email with a link', count($m) === 1 && $t !== '' && str_contains($m[0], 'To: new.emp@example.com') && str_contains($m[0], 'http://localhost'), json_encode($m));
-    check('only the hash is stored', $one("SELECT token_hash FROM dbo.libsys_user_tokens WHERE user_id=$id") === hash('sha256', $t));
-    check('link lasts 24 hours', abs((strtotime($one("SELECT expires_at FROM dbo.libsys_user_tokens WHERE user_id=$id")) - time()) / 3600 - 24) < 0.1);
+    $m = $take(); $c = $code($m[0] ?? '');
+    check('one email with a 6-digit code, no link', count($m) === 1 && $c !== '' && str_contains($m[0], 'To: new.emp@example.com') && !str_contains($m[0], 'verify_email.php'), json_encode($m));
+    check('only a keyed hash is stored', $one("SELECT token_hash FROM dbo.libsys_user_tokens WHERE user_id=$id") === code_hash($c) && code_hash($c) !== hash('sha256', $c));
+    check('code lasts 15 minutes', abs((strtotime($one("SELECT expires_at FROM dbo.libsys_user_tokens WHERE user_id=$id")) - time()) / 60 - 15) < 1);
     foreach (['unknown number' => $emp(['employee_no' => 'MOCK-9999', 'email' => 'a1@example.com']), 'wrong last name' => $emp(['employee_no' => 'MOCK-0020', 'last_name' => 'Nope', 'email' => 'a2@example.com']), 'inactive employee' => $emp(['employee_no' => 'MOCK-0030', 'last_name' => 'Rivera', 'email' => 'a3@example.com']), 'already linked' => $emp(['employee_no' => 'MOCK-0006', 'last_name' => 'Santos', 'email' => 'a4@example.com'])] as $n => $x) { check("refused: $n", sign_up('EMPLOYEE', $x, 'a-fine-password') === ASK_AT_DESK); }
     check('refused sign-ups send nothing', $take() === []);
 
     echo "-- verification\n";
     check('login before verifying', attempt_login('new.emp@example.com', 'a-fine-password') === ['result' => 'PENDING', 'user_id' => $id]);
-    send_verification($id, 'new.emp@example.com'); check('second link right away is not sent', $take() === []);
-    check('wrong password does not verify', verify_email($t, 'nope') !== null && $one("SELECT status FROM dbo.libsys_users WHERE user_id=$id") === 'PENDING');
-    check('reset token kind cannot verify', token_user($t, TOKEN_RESET) === null);
-    check('wrong token', verify_email(str_repeat('0', 64), 'a-fine-password') !== null);
-    $age(); send_verification($id, 'new.emp@example.com'); $t2 = $tok($take()[0] ?? '');
-    check('a new link cancels the old one', $t2 !== '' && token_user($t, TOKEN_VERIFY) === null && token_user($t2, TOKEN_VERIFY) === $id);
-    $pdo->exec('SAVE TRANSACTION s1'); $pdo->exec("UPDATE dbo.libsys_user_tokens SET expires_at=DATEADD(SECOND,-1,GETDATE()) WHERE user_id=$id"); check('expired link', verify_email($t2, 'a-fine-password') !== null); $pdo->exec('ROLLBACK TRANSACTION s1');
-    $pdo->exec('SAVE TRANSACTION s2'); for ($i = 0; $i < 5; $i++) { verify_email($t2, 'nope'); } check('verification is locked after 5 wrong', verify_email($t2, 'a-fine-password') !== null); $pdo->exec('ROLLBACK TRANSACTION s2');
-    check('verifies', verify_email($t2, 'a-fine-password') === null && $one("SELECT status FROM dbo.libsys_users WHERE user_id=$id") === 'ACTIVE');
-    check('link works once', verify_email($t2, 'a-fine-password') !== null);
+    $mail = 'new.emp@example.com'; $other = fn($x) => sprintf('%06d', ((int) $x + 1) % 1000000);
+    send_verification($id, $mail); check('second code right away is not sent', $take() === []);
+    check('wrong code does not verify', verify_email($mail, $other($c)) === CODE_WRONG && $one("SELECT status FROM dbo.libsys_users WHERE user_id=$id") === 'PENDING');
+    check('the wrong try is counted', (int) $one("SELECT attempts FROM dbo.libsys_user_tokens WHERE user_id=$id AND used_at IS NULL") === 1);
+    check('not 6 digits: asked again, not counted', verify_email($mail, '12345') === 'Enter the 6 digits from the email.' && verify_email($mail, ['x']) !== null && (int) $one("SELECT attempts FROM dbo.libsys_user_tokens WHERE user_id=$id AND used_at IS NULL") === 1);
+    check('the code works for its own email only, same message', verify_email('ben.santos@example.com', $c) === CODE_WRONG && verify_email('nobody@example.com', $c) === CODE_WRONG);
+    check('a code is never a reset link', token_user($c, TOKEN_RESET) === null && token_user($c, TOKEN_VERIFY) === null);
+    $age(); send_verification($id, $mail); $c2 = $code($take()[0] ?? ''); $t2 = $c2;
+    check('a new code cancels the old one', $c2 !== '' && (int) $one("SELECT COUNT(*) FROM dbo.libsys_user_tokens WHERE user_id=$id AND used_at IS NULL") === 1 && ($c === $c2 || verify_email($mail, $c) === CODE_WRONG));
+    $pdo->exec('SAVE TRANSACTION s1'); $pdo->exec("UPDATE dbo.libsys_user_tokens SET expires_at=DATEADD(SECOND,-1,GETDATE()) WHERE user_id=$id"); check('expired code', verify_email($mail, $c2) === CODE_WRONG); $pdo->exec('ROLLBACK TRANSACTION s1');
+    $pdo->exec('SAVE TRANSACTION s2'); for ($i = 0; $i < 5; $i++) { verify_email($mail, $other($c2)); } check('the code stops after 5 wrong tries', verify_email($mail, $c2) === CODE_WRONG); $pdo->exec('ROLLBACK TRANSACTION s2');
+    check('verifies, spaces in the code are fine', verify_email($mail, substr($c2, 0, 3) . ' ' . substr($c2, 3)) === null && $one("SELECT status FROM dbo.libsys_users WHERE user_id=$id") === 'ACTIVE');
+    check('code works once', verify_email($mail, $c2) !== null);
     check('can log in now', attempt_login('new.emp@example.com', 'a-fine-password')['result'] === 'OK');
 
     echo "-- outsider sign-up\n";
@@ -69,14 +73,14 @@ try {
     $take(); $n = $one('SELECT COUNT(*) FROM dbo.libsys_users');
     check('email of an active account looks the same', sign_up('OUTSIDER', $out(['email' => 'BEN.SANTOS@example.com', 'phone' => '0917 555 0009']), 'x-fine-password') === null && $one('SELECT COUNT(*) FROM dbo.libsys_users') === $n);
     $m = $take(); check('its owner is told', count($m) === 1 && str_contains($m[0], 'already have an account') && str_contains($m[0], 'reset_password.php'), json_encode($m));
-    check('email of a waiting account sends its link again', (function () use ($age, $out, $take) { $age(); return sign_up('OUTSIDER', $out(['phone' => '0917 555 0008']), 'x-fine-password') === null && str_contains($take()[0] ?? '', 'verify_email.php'); })());
+    check('email of a waiting account sends a new code', (function () use ($age, $out, $take, $code) { $age(); return sign_up('OUTSIDER', $out(['phone' => '0917 555 0008']), 'x-fine-password') === null && $code($take()[0] ?? '') !== ''; })());
     check('and keeps its first password', attempt_login('new.out@example.com', 'a-fine-password')['result'] === 'PENDING' && attempt_login('new.out@example.com', 'x-fine-password')['result'] === 'WRONG');
 
     echo "-- never verified\n";
     $pdo->exec("UPDATE dbo.libsys_users SET created_at=DATEADD(HOUR,-25,GETDATE()) WHERE email='new.out@example.com'");
-    check('not freed while a link still works', sign_up('OUTSIDER', $out(['email' => 'c1@example.com']), 'x-fine-password') === ASK_AT_DESK);
+    check('not freed while a code still works', sign_up('OUTSIDER', $out(['email' => 'c1@example.com']), 'x-fine-password') === ASK_AT_DESK);
     $pdo->exec("UPDATE t SET expires_at=DATEADD(HOUR,-1,GETDATE()) FROM dbo.libsys_user_tokens t JOIN dbo.libsys_users u ON u.user_id=t.user_id WHERE u.email='new.out@example.com'");
-    check('freed after the link expired', sign_up('OUTSIDER', $out(['email' => 'c1@example.com']), 'x-fine-password') === null && $one("SELECT COUNT(*) FROM dbo.libsys_users WHERE email='new.out@example.com' AND deleted_at IS NULL") == 0);
+    check('freed after the code expired', sign_up('OUTSIDER', $out(['email' => 'c1@example.com']), 'x-fine-password') === null && $one("SELECT COUNT(*) FROM dbo.libsys_users WHERE email='new.out@example.com' AND deleted_at IS NULL") == 0);
     check('freeing is logged', str_contains((string) $one("SELECT TOP 1 new_values FROM dbo.libsys_audit_logs WHERE action='DELETE' ORDER BY log_id DESC"), 'never verified'));
     $pdo->exec("UPDATE dbo.libsys_users SET status='PENDING', email_verified_at=NULL, created_at=DATEADD(HOUR,-25,GETDATE()) WHERE email='carla.lim@example.com'");
     $pdo->exec("UPDATE dbo.libsys_users SET status='PENDING' WHERE email='ben.santos@example.com'");

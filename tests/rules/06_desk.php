@@ -23,9 +23,10 @@ try {
     $code = card_number($pid); check('card number: 12 characters in 3 groups, from the public id', preg_match('/^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/', $code) === 1 && str_starts_with(strtoupper(str_replace('-', '', $pid)), str_replace('-', '', $code)));
     check('finds its member, typed any way', find_card($code) === $pid && find_card(strtolower($code)) === $pid && find_card(str_replace('-', '', $code)) === $pid && find_card(" $code ") === $pid, (string) find_card($code));
     check('rubbish and unknown numbers find nobody', find_card('0000-0000-0000') === null && find_card('LIBM:X') === null && find_card("$code\nx") === null && find_card('') === null && find_card(substr($code, 0, 9)) === null && find_card("x' OR 1=1--") === null);
-    check('fits the QR code', strlen($code) <= 114 && strspn($code, QR_LETTERS) === strlen($code)); $m = qr_matrix($code);
-    check('QR is 33 by 33, all cells set', count($m) === 33 && array_filter($m, fn($r) => count($r) !== 33 || in_array(null, $r, true)) === []);
-    check('QR refuses other letters and long text', (function () { $n = 0; foreach (['abc', str_repeat('A', 115)] as $t) { try { qr_matrix($t); } catch (InvalidArgumentException) { $n++; } } return $n === 2; })());
+    $m = qr_matrix($code); $svg = qr_svg($code);
+    check('card QR is small and square (version 2 at most), every cell dark or light', count($m) <= 25 && array_filter($m, fn($r) => count($r) !== count($m) || array_filter($r, fn($c) => !is_bool($c)) !== []) === [], (string) count($m));
+    check('QR is plain SVG markup: no <style>, no data: address (the CSP blocks both)', str_starts_with($svg, '<svg') && !str_contains($svg, '<style') && !str_contains($svg, 'data:') && str_contains($svg, 'fill="#fff"'));
+    check('QR codes differ per text, and refuse empty text', qr_matrix($code) !== qr_matrix('0000-0000-0000') && (function () { try { qr_svg(''); return false; } catch (InvalidArgumentException) { return true; } })());
 
     echo "-- who may borrow\n"; $P = fn($n, $b = []) => borrow_problems($M($n), $b);
     check('Ben may', $P('ben.santos') === [], implode($P('ben.santos'))); check('Dino: overdue', $P('dino.garcia') === ['They have an overdue book.'], implode($P('dino.garcia')));

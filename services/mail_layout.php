@@ -63,6 +63,12 @@ function mail_paragraph(string $paragraph, string $buttonText): string
         return mail_button($buttonText, $lines[0]);
     }
 
+    // A code alone on its line (email verification): big, spaced digits in a box, easy to read and type.
+    if (count($lines) === 1 && preg_match('/^\d{6}$/D', $lines[0]) === 1) {
+        return '<p style="margin:4px 0 20px;padding:16px;border-radius:12px;background:#fdeef0;text-align:center;'
+            . 'font:700 32px/1.2 Consolas,Menlo,monospace;letter-spacing:10px;color:#18151a">' . mail_escape($lines[0]) . '</p>';
+    }
+
     if (count($lines) > 1 && count(array_filter($lines, 'is_mail_pair')) === count($lines)) {
         $rows = '';
         foreach ($lines as $index => $line) {
