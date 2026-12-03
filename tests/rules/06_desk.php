@@ -20,13 +20,13 @@ $before = $snap(); begin_test($pdo);
 try {
     [$L, $S, $A] = [$staff('librarian'), $staff('shelf'), $staff('admin')];
     echo "-- card and QR\n"; $key = str_repeat('k', 32); $pid = $M('ben.santos')['public_id']; $now = time();
-    $code = make_card_code($pid, $now, $key);
-    check('reads its own code', read_card_code($code, $now, $key) === strtoupper($pid), (string) read_card_code($code, $now, $key)); check('lower case works (scanner settings)', read_card_code(strtolower($code), $now, $key) !== null);
-    check('works 3 minutes, then not', read_card_code($code, $now + 179, $key) !== null && read_card_code($code, $now + 181, $key) === null);
-    check('other key, changed id, changed time, rubbish', read_card_code($code, $now, str_repeat('x', 32)) === null && read_card_code(substr_replace($code, $code[6] === 'A' ? 'B' : 'A', 6, 1), $now, $key) === null && read_card_code(preg_replace('/\.([0-9A-Z]+)\./', '.ZZZZZZ.', $code), $now, $key) === null && read_card_code('LIBM:', $now, $key) === null && read_card_code("$code\n", $now, $key) === null);
-    check('fits the QR code', strlen($code) <= 114 && strspn($code, QR_LETTERS) === strlen($code)); $m = qr_matrix($code);
-    check('QR is 33 by 33, all cells set', count($m) === 33 && array_filter($m, fn($r) => count($r) !== 33 || in_array(null, $r, true)) === []);
-    check('QR refuses other letters and long text', (function () { $n = 0; foreach (['abc', str_repeat('A', 115)] as $t) { try { qr_matrix($t); } catch (InvalidArgumentException) { $n++; } } return $n === 2; })());
+    $code = card_number($pid); check('card number: 12 characters in 3 groups, from the public id', preg_match('/^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/', $code) === 1 && str_starts_with(strtoupper(str_replace('-', '', $pid)), str_replace('-', '', $code)));
+    check('finds its member, typed any way', find_card($code) === $pid && find_card(strtolower($code)) === $pid && find_card(str_replace('-', '', $code)) === $pid && find_card(" $code ") === $pid, (string) find_card($code));
+    check('rubbish and unknown numbers find nobody', find_card('0000-0000-0000') === null && find_card('LIBM:X') === null && find_card("$code\nx") === null && find_card('') === null && find_card(substr($code, 0, 9)) === null && find_card("x' OR 1=1--") === null);
+    $m = qr_matrix($code); $svg = qr_svg($code);
+    check('card QR is small and square (version 2 at most), every cell dark or light', count($m) <= 25 && array_filter($m, fn($r) => count($r) !== count($m) || array_filter($r, fn($c) => !is_bool($c)) !== []) === [], (string) count($m));
+    check('QR is plain SVG markup: no <style>, no data: address (the CSP blocks both)', str_starts_with($svg, '<svg') && !str_contains($svg, '<style') && !str_contains($svg, 'data:') && str_contains($svg, 'fill="#fff"'));
+    check('QR codes differ per text, and refuse empty text', qr_matrix($code) !== qr_matrix('0000-0000-0000') && (function () { try { qr_svg(''); return false; } catch (InvalidArgumentException) { return true; } })());
 
     echo "-- who may borrow\n"; $P = fn($n, $b = []) => borrow_problems($M($n), $b);
     check('Ben may', $P('ben.santos') === [], implode($P('ben.santos'))); check('Dino: overdue', $P('dino.garcia') === ['They have an overdue book.'], implode($P('dino.garcia')));
@@ -84,17 +84,38 @@ try {
     echo "-- ID check, search, panel\n"; $nico = $M('nico.valdez')['user_id'];
     check('ID check', check_identity($L, $nico) === null && $P('nico.valdez') === [] && $log()['action'] === 'ID_CHECK'); check('only employees, never yourself', check_identity($L, $M('amy.stone')['user_id']) !== null && check_identity($L, $L['user_id']) !== null);
     check('search', count(search_members('santos')) === 1 && count(search_members('MOCK-0006')) === 1 && search_members('%') === [] && search_members("' OR 1=1--") === [] && !str_contains(json_encode(search_members('santos')), '@'));
-    $p = member_panel($L, $M('bob.hill')); check('panel: plans for outsiders only', count($p['plans']) === 2 && member_panel($L, $M('ben.santos'))['plans'] === [] && !str_contains(json_encode($p), '@')); check('panel: own account has no actions', (function () use ($L, $M) { $p = member_panel($L, $M('librarian')); return !$p['can_renew'] && !$p['needs_id_check'] && str_contains($p['problems'][0], 'own account'); })());
-    check('panel: assistant has no cash or renew', (function () use ($S, $M) { $p = member_panel($S, $M('bob.hill')); return $p['plans'] === [] && !$p['can_renew']; })());
+    $p = payment_panel($L, $M('finn.rivers')); check('payment panel: plans for outsiders only', count($p['plans']) === 2 && payment_panel($L, $M('ben.santos'))['plans'] === [] && !str_contains(json_encode($p), '@') && !isset(member_panel($L, $M('finn.rivers'))['plans'])); check('desk panel: says a payment waits, under Transactions', str_contains((string) member_panel($L, $M('finn.rivers'))['pay_note'], 'Transactions') && member_panel($L, $M('ben.santos'))['pay_note'] === null); check('panel: own account has no actions', (function () use ($L, $M) { $p = member_panel($L, $M('librarian')); return !$p['can_renew'] && str_contains($p['problems'][0], 'own account'); })());
+    check('panel: assistant has no cash or renew', (function () use ($S, $M) { return payment_panel($S, $M('bob.hill'))['plans'] === [] && !member_panel($S, $M('bob.hill'))['can_renew']; })());
     $_SESSION = []; serve_member($M('bob.hill')); check('served member must match the screen', served_member($M('bob.hill')['public_id'])['user_id'] === $M('bob.hill')['user_id'] && served_member($pid) === null && served_member(null) === null && served_member(['x']) === null);
     $c = find_copy($fresh()[0]); check('scan by barcode, by call number, unknown, twice', isset(scan_for_checkout($M('hugo.castro'), $c['accession_no'], [])['item'], scan_for_checkout($M('hugo.castro'), $c['call_no'], [])['item'], scan_for_checkout($M('hugo.castro'), 'NOPE', [])['error'], scan_for_checkout($M('hugo.castro'), $c['call_no'], [$c['copy_id']])['error']));
     $o = find_copy($c4); check('return scan asks when typed', scan_for_return($L, $o['call_no'], [])['item']['typed'] === true && scan_for_return($L, $o['accession_no'], [])['item']['typed'] === false); check('sent ids cleaned', sent_copies(['5', 'x', '-1', ['7']]) === [5] && sent_copies('5') === []);
 
-    echo "-- cash memberships\n"; $take(); $plan = active_plans()[0]; $cora = $M('cora.lake')['user_id']; $sell = fn($n, $p = null, $by = null) => sell_membership($by ?? $L, $M($n)['user_id'], $plan['plan_id'], $p ?? $plan['price']);
+    echo "-- cash memberships\n"; $take(); $pdo->exec("UPDATE dbo.libsys_memberships SET ends_at = DATEADD(DAY, 10, GETDATE()) WHERE user_id = {$M('hank.forest')['user_id']} AND status = 'ACTIVE'"); $plan = active_plans()[0]; $cora = $M('cora.lake')['user_id']; $sell = fn($n, $p = null, $by = null) => sell_membership($by ?? $L, $M($n)['user_id'], $plan['plan_id'], $p ?? $plan['price']);
     $r = $sell('cora.lake'); check('sold', isset($r['receipt']), json_encode($r)); check('works right away, as a renewal', has_active_membership($cora) && $P('cora.lake') === [] && $one("SELECT TOP 1 type FROM dbo.libsys_transactions WHERE user_id=$cora ORDER BY transaction_id DESC") === 'RENEWAL'); check('receipt emailed', count($take()) === 1);
-    $e = $one("SELECT MAX(ends_at) FROM dbo.libsys_memberships WHERE user_id=$cora AND status='ACTIVE'"); check('one month', abs(strtotime($e) - strtotime('+1 month')) < 120, $e); $sell('cora.lake'); check('early renewal starts when the first ends', $one("SELECT MAX(starts_at) FROM dbo.libsys_memberships WHERE user_id=$cora AND status='ACTIVE'") === $e);
+    $e = $one("SELECT MAX(ends_at) FROM dbo.libsys_memberships WHERE user_id=$cora AND status='ACTIVE'"); check('one month', abs(strtotime($e) - strtotime('+1 month')) < 120, $e); check('renewing is refused until its last 30 days', $err($sell('cora.lake'), 'Renewing opens on') && str_contains(choose_plan($cora, $plan['plan_id'], (string) $plan['price'])[''] ?? '', 'Renewing opens on'));
+    $pdo->exec("UPDATE dbo.libsys_memberships SET ends_at = DATEADD(DAY, 20, CAST(GETDATE() AS DATE)) WHERE user_id = $cora AND status = 'ACTIVE'"); $e = $one("SELECT MAX(ends_at) FROM dbo.libsys_memberships WHERE user_id=$cora AND status='ACTIVE'"); check('in its last days: allowed', buy_problem($M('cora.lake')) === null); $sell('cora.lake'); check('early renewal starts when the first ends', $one("SELECT MAX(starts_at) FROM dbo.libsys_memberships WHERE user_id=$cora AND status='ACTIVE'") === $e);
     check('new member', isset($sell('finn.rivers')['receipt']) && $one("SELECT TOP 1 type FROM dbo.libsys_transactions WHERE user_id={$M('finn.rivers')['user_id']} ORDER BY transaction_id DESC") === 'NEW_MEMBERSHIP');
     check('refused: changed price, employee, pending payment, unsettled book', $err($sell('hank.forest', '1.00'), 'price') && $err($sell('ben.santos'), 'does not need') && $err($sell('eve.woods'), 'not finished') && $err($sell('gail.brooks'), 'settle')); check('refused: no such plan', $err(sell_membership($L, $M('hank.forest')['user_id'], 999999, '100'), 'plan'));
+
+    echo "-- a plan chosen online, paid at the desk\n"; $take(); $plans = active_plans(); $hank = $M('hank.forest')['user_id']; $ms = fn($id) => $one("SELECT status FROM dbo.libsys_memberships WHERE membership_id=$id");
+    $undo(function () use ($L, $M, $hank, $plans, $ms, $err, $one, $take) {
+        check('choose a plan', choose_plan($hank, $plans[0]['plan_id'], (string) $plans[0]['price']) === [] && desk_plan($hank)['plan_id'] === $plans[0]['plan_id']);
+        check('nothing paid yet: no payment row', (int) $one("SELECT COUNT(*) FROM dbo.libsys_transactions WHERE user_id=$hank AND status='PENDING'") === 0);
+        check('a second choice refused', isset(choose_plan($hank, $plans[1]['plan_id'], (string) $plans[1]['price'])['']));
+        $p = payment_panel($L, $M('hank.forest')); check('payment panel shows it first, marked', str_contains((string) $p['chosen'], $plans[0]['name']) && $p['plans'][0]['chosen'] && $p['plans'][0]['id'] === $plans[0]['plan_id'] && str_contains((string) member_panel($L, $M('hank.forest'))['pay_note'], $plans[0]['name']));
+        $chosen = desk_plan($hank)['membership_id'];
+        check('paid at the desk: that membership starts', isset(sell_membership($L, $hank, $plans[0]['plan_id'], (string) $plans[0]['price'])['receipt']) && $ms($chosen) === 'ACTIVE' && has_active_membership($hank) && desk_plan($hank) === null && count($take()) === 1);
+    });
+    $undo(function () use ($L, $hank, $plans, $ms) {
+        choose_plan($hank, $plans[0]['plan_id'], (string) $plans[0]['price']); $chosen = desk_plan($hank)['membership_id'];
+        sell_membership($L, $hank, $plans[1]['plan_id'], (string) $plans[1]['price']);
+        check('paid for another plan: the choice is dropped', $ms($chosen) === 'CANCELLED' && has_active_membership($hank) && desk_plan($hank) === null);
+    });
+    $undo(function () use ($hank, $plans, $ms, $M) {
+        choose_plan($hank, $plans[0]['plan_id'], (string) $plans[0]['price']); $chosen = desk_plan($hank)['membership_id'];
+        check('cancel the choice', cancel_desk_plan($hank) === [] && $ms($chosen) === 'CANCELLED' && isset(cancel_desk_plan($hank)['']));
+        check('refused: changed price, employee, no such plan', isset(choose_plan($hank, $plans[0]['plan_id'], '1.00')['']) && str_contains(choose_plan($M('ben.santos')['user_id'], $plans[0]['plan_id'], (string) $plans[0]['price'])[''] ?? '', 'does not need') && isset(choose_plan($hank, 999999, '100')['']));
+    });
 
     echo "-- voids\n"; $tx = fn($n) => (string) $one("SELECT TOP 1 public_id FROM dbo.libsys_transactions WHERE user_id={$M($n)['user_id']} AND status='PAID' ORDER BY transaction_id DESC"); $why = ['reason' => 'Wrong member'];
     check('not the recorder, needs a reason', isset(void_payment($L, $tx('finn.rivers'), $why)['']) && isset(void_payment($A, $tx('finn.rivers'), [])['reason'])); check('void', void_payment($A, $tx('finn.rivers'), $why) === [] && !has_active_membership($M('finn.rivers')['user_id']) && $log()['action'] === 'VOID');

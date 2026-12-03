@@ -47,8 +47,13 @@ require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <h1><?= e($heading) ?></h1>
+    <main class="page">
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Your account</p>
+                <h1><?= e($heading) ?></h1>
+            </div>
+        </section>
         <section class="card">
             <p><?= e($text) ?></p>
             <p><strong><?= e(format_money($payment['amount'])) ?></strong></p>
@@ -62,7 +67,7 @@ require __DIR__ . '/../components/header.php';
                 </div>
             <?php endif; ?>
         </section>
-        <p><a href="<?= e(url('pages/membership.php')) ?>">My membership</a></p>
+        <div class="page-top"><a class="button light" href="<?= e(url('pages/membership.php')) ?>" data-back><?= icon('go') ?>My membership</a></div>
     </main>
 </div>
 <?php require __DIR__ . '/../components/footer.php'; ?>

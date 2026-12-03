@@ -19,9 +19,14 @@ require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <p><a href="<?= e(url('pages/employees.php')) ?>">All employees</a></p>
-        <h1><?= e($title) ?></h1>
+    <main class="page auto-grid">
+        <div class="page-top"><a class="button light" href="<?= e(url('pages/employees.php')) ?>" data-back><?= icon('go') ?>All employees</a></div>
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Administration</p>
+                <h1><?= e($title) ?></h1>
+            </div>
+        </section>
         <form class="card form" method="post" data-api="<?= e(url('api/employees.php')) ?>">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="<?= $employee === null ? 'create' : 'update' ?>">

@@ -121,7 +121,7 @@ function remind_due_soon(array $row): ?array
     $canRenew = renew_problem(load_member('u.user_id', $row['user_id'])) === null;
     $id = add_notification_once(
         $row['user_id'], 'DUE_SOON', 'Due soon',
-        'Due ' . format_date($now['due_at']) . ":\n{$now['list']}" . ($canRenew ? "\nYou can renew on your dashboard." : ''),
+        'Due ' . format_date($now['due_at']) . ":\n{$now['list']}" . ($canRenew ? "\n\nYou can renew them once, online." : ''),
         "DUE_SOON:{$now['session_id']}:{$now['date']}"
     );
 

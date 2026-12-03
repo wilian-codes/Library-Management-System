@@ -46,7 +46,7 @@ function expire_pickup(array $row): ?array
     $id = add_notification_once(
         $row['user_id'], 'MISSED_PICKUP', 'Missed pickup',
         'You did not pick up by ' . format_date($row['pickup_by']) . ':' . "\n" . implode("\n", array_column($loans, 'title'))
-            . ($missed > 0 ? "\nMissed pickup $missed of $limit." : ''),
+            . ($missed > 0 ? "\n\nMissed pickup $missed of $limit." : ''),
         "MISSED_PICKUP:{$row['user_id']}:{$row['pickup_by']}"
     );
     if ($id !== null) {

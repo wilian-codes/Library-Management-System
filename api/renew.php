@@ -8,4 +8,4 @@ $user = require_login();
 require_csrf();
 
 $result = renew($user['user_id'], $user['user_id']);
-answer_form(isset($result['error']) ? ['' => $result['error']] : [], 'pages/dashboard.php?done=renewed');
+answer_form(isset($result['error']) ? ['' => $result['error']] : [], 'pages/history.php?done=renewed');

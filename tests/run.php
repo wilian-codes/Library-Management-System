@@ -153,7 +153,7 @@ $programs = [];
 
 /** Writes the config of the copy. It reads the real one, so no password is copied. */
 $configure = function (array $extra = []) use ($root, $site): void {
-    $own = $extra + ['qr_key' => bin2hex(random_bytes(20)), 'app_url' => 'http://localhost/testsite/libsys', 'smtp' => ['host' => ''], 'paymongo_secret_key' => ''];
+    $own = $extra + ['app_url' => 'http://localhost/testsite/libsys', 'smtp' => ['host' => ''], 'paymongo_secret_key' => ''];
     file_put_contents("$site/connection/config.php", '<?php return ' . var_export($own, true) . ' + require ' . var_export("$root/connection/config.php", true) . ';');
 };
 

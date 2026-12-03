@@ -3,7 +3,15 @@
 
 require_once __DIR__ . '/users.php';
 
-function list_employees(string $search, int $page): array
+const EMPLOYEE_FILTERS = ['' => 'All', 'active' => 'Active', 'inactive' => 'Inactive', 'account' => 'With an account', 'no_account' => 'No account'];
+
+const EMPLOYEE_FROM = 'dbo.libsys_employees AS e
+         JOIN dbo.libsys_departments AS d ON d.department_id = e.department_id
+         LEFT JOIN dbo.libsys_users AS u ON u.employee_id = e.employee_id AND u.deleted_at IS NULL
+         LEFT JOIN dbo.libsys_roles AS r ON r.role_id = u.role_id';
+
+/** The WHERE part of the employee list for a search and one of EMPLOYEE_FILTERS: [where, params]. */
+function employees_where(string $search, string $filter): array
 {
     $where = 'e.deleted_at IS NULL';
     $params = [];
@@ -13,13 +21,43 @@ function list_employees(string $search, int $page): array
         array_push($params, like_text($search), like_text($search));
     }
 
+    $where .= match ($filter) {
+        'active' => ' AND e.is_active = 1',
+        'inactive' => ' AND e.is_active = 0',
+        'account' => ' AND u.user_id IS NOT NULL',
+        'no_account' => ' AND u.user_id IS NULL',
+        default => '',
+    };
+
+    return [$where, $params];
+}
+
+/** How many employees each filter of EMPLOYEE_FILTERS finds, for the tabs. */
+function employee_filter_counts(string $search): array
+{
+    [$where, $params] = employees_where($search, '');
+    $row = row_of(
+        'SELECT COUNT(*) AS total, SUM(CASE WHEN e.is_active = 1 THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN e.is_active = 0 THEN 1 ELSE 0 END) AS inactive,
+                SUM(CASE WHEN u.user_id IS NOT NULL THEN 1 ELSE 0 END) AS account, SUM(CASE WHEN u.user_id IS NULL THEN 1 ELSE 0 END) AS no_account
+         FROM ' . EMPLOYEE_FROM . " WHERE $where",
+        $params
+    );
+
+    return ['' => (int) $row['total'], 'active' => (int) $row['active'], 'inactive' => (int) $row['inactive'], 'account' => (int) $row['account'], 'no_account' => (int) $row['no_account']];
+}
+
+function list_employees(string $search, int $page, string $filter = ''): array
+{
+    [$where, $params] = employees_where($search, $filter);
+
+    // With the library account linked to the employee, if any, for the details box.
     return page_of(
-        'e.employee_no, e.first_name, e.last_name, e.is_active, d.name AS department, u.public_id',
-        "dbo.libsys_employees AS e
-         JOIN dbo.libsys_departments AS d ON d.department_id = e.department_id
-         LEFT JOIN dbo.libsys_users AS u ON u.employee_id = e.employee_id AND u.deleted_at IS NULL
-         WHERE $where",
-        'e.employee_no',
+        "e.employee_id, e.employee_no, e.first_name, e.last_name, e.department_id, e.is_active, e.created_at, d.name AS department,
+         u.public_id, u.status AS account_status, u.identity_verified_at, u.last_login_at, u.created_at AS account_created_at, r.name AS role,
+         (SELECT COUNT(*) FROM dbo.libsys_loans AS l JOIN dbo.libsys_borrow_sessions AS s ON s.session_id = l.session_id
+          WHERE s.user_id = u.user_id AND l.status = 'BORROWED') AS books_out",
+        EMPLOYEE_FROM . " WHERE $where",
+        sort_order(['number' => 'e.employee_no', 'name' => 'e.last_name, e.first_name', 'department' => 'd.name', 'status' => 'e.is_active'], 'e.employee_no', 'e.employee_no'),
         $params,
         $page
     );

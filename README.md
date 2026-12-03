@@ -64,6 +64,12 @@ You need XAMPP with PHP 8.2, the `pdo_sqlsrv` driver, Microsoft's ODBC driver 17
    php database/seed_mock_data.php
    ```
 
+   To start the mock data over later (it deletes everything done in the app, and asks you to type RESET first):
+
+   ```powershell
+   php database/reset_mock_data.php
+   ```
+
 5. **Serve it.** Put the project in XAMPP's `htdocs`, or link it. From the project folder:
 
    ```powershell
@@ -78,7 +84,6 @@ Log in as `admin@example.com`, `librarian@example.com` or `shelf@example.com` wi
 
 | Key | Without it |
 |---|---|
-| `qr_key` | No QR cards. The desk uses the ID search |
 | `smtp` | Emails are saved in `storage/mail` instead of sent |
 | `paymongo_secret_key` | Memberships are paid in cash. Only `sk_test_` keys are accepted |
 | `google_books_key` | The ISBN lookup shares a small public quota that is often used up |
@@ -138,6 +143,7 @@ About 1,200 checks in 4 to 5 minutes. `php tests/run.php rules`, `pages`, `demo`
 
 - PayMongo was tested only against a pretend server, and email only against a local one, unless you test them yourself.
 - Two people acting at the same moment is protected by locks and unique indexes, but that was not tested with real parallel users.
+- The company logo and photos are not in this repository. Without them, the pages show the library name in text.
 - Book titles, authors and years in the mock data were typed from memory and are not verified. There are no covers, ISBNs or descriptions yet.
 - Not built: anonymizing closed accounts, paying lost books online, a page for the yearly inventory, Tailwind styling.
 - The login lock is per account. Nothing limits many sign-ups or many accounts tried from one PC.

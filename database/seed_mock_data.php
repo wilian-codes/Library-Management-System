@@ -292,6 +292,8 @@ try {
     // -----------------------------------------------------------------------
     $locationId = add('locations', ['name' => 'Main library', 'building' => 'Building A', 'floor' => '1']);
     $categoryNames = ['BAKE' => 'Baking', 'PSTR' => 'Pastry and chocolate', 'COOK' => 'Cooking', 'BUSN' => 'Business', 'SAFE' => 'Food safety'];
+    // Colours need database/003. SAFE is left without one, so the demo shows both cases.
+    $categoryColors = ['BAKE' => 'AMBER', 'PSTR' => 'ROSE', 'COOK' => 'GREEN', 'BUSN' => 'BLUE', 'SAFE' => null];
     $shelfIds = $authorIds = [];
     $copiesByRound = [[], [], []];   // 1st, 2nd and 3rd copies of each title
     $copyShelf = [];
@@ -299,7 +301,7 @@ try {
     $bookIndex = 0;
 
     foreach ($catalog as $code => $books) {
-        $categoryId = add('categories', ['code' => $code, 'name' => $categoryNames[$code]]);
+        $categoryId = add('categories', ['code' => $code, 'name' => $categoryNames[$code], 'color' => $categoryColors[$code]]);
         $shelves = [];
         foreach ([[1, 20], [21, 40]] as $number => [$start, $end]) {
             $shelfCode = "$code-" . ($number + 1);

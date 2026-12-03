@@ -71,6 +71,17 @@ try {
     $undo(function () use ($admin, $ids, $u, $log, $pw, $pdo) {
         check('clean account deleted', delete_user($admin, $ids('kaye.torres@example.com')) === [] && $u('kaye.torres@example.com') === null && $log()['action'] === 'DELETE');
         check('cannot log in, number is free', attempt_login('kaye.torres@example.com', $pw)['result'] === 'WRONG' && create_user($admin, ['role' => 'MEMBER', 'member_type' => 'EMPLOYEE', 'employee_no' => 'MOCK-0015', 'email' => 'kaye.torres@example.com']) === []);
+        check('restore refused: the email belongs to a new account now', str_contains(restore_user($admin, (string) $pdo->query("SELECT public_id FROM dbo.libsys_users WHERE email = 'kaye.torres@example.com' AND deleted_at IS NOT NULL")->fetchColumn())[''] ?? '', 'Another account'));
+    });
+    $undo(function () use ($admin, $ids, $u, $log, $pdo) {
+        $kaye = $ids('kaye.torres@example.com');
+        delete_user($admin, $kaye);
+        check('archived: listed on its own tab only', list_users('kaye', '', '', 1, true)['total'] === 1 && list_users('kaye', '', '', 1)['total'] === 0);
+        check('restore: back, deactivated, written down', restore_user($admin, $kaye) === [] && $u('kaye.torres@example.com')['status'] === 'INACTIVE' && $log()['n'] === '{"archived":false,"status":"INACTIVE"}' && list_users('kaye', '', '', 1, true)['total'] === 0);
+        check('restore twice, rubbish id: refused', restore_user($admin, $kaye) !== [] && restore_user($admin, 'x') === USER_GONE);
+        delete_user($admin, $kaye);
+        $pdo->exec("UPDATE dbo.libsys_users SET anonymized_at = GETDATE() WHERE public_id = '$kaye'");
+        check('anonymized: refused', str_contains(restore_user($admin, $kaye)[''] ?? '', 'anonymized'));
     });
 
     echo "-- employees\n";

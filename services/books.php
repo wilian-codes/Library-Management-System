@@ -5,16 +5,18 @@ require_once __DIR__ . '/isbn.php';
 require_once __DIR__ . '/call_numbers.php';
 
 const RESOURCE_TYPES = ['BOOK', 'MAGAZINE', 'MANUAL'];
+/** Category colours the librarian can choose from (CK_libsys_categories_color). Each has a .swatch-... class in app.css. */
+const CATEGORY_COLORS = ['ROSE', 'RED', 'ORANGE', 'AMBER', 'LIME', 'GREEN', 'TEAL', 'SKY', 'BLUE', 'VIOLET', 'BROWN', 'SLATE'];
 const BOOK_GONE = ['' => 'This book no longer exists.'];
 
 // ---------------------------------------------------------------------------
 // Reading
 // ---------------------------------------------------------------------------
 
-/** With $isPublic: no barcode search, and only books that have a copy. */
-function list_books(string $search, int $categoryId, int $page, bool $isPublic = false): array
+/** The WHERE part of a book list and its values. With $isPublic: no barcode search, and only books that have a copy. */
+function book_filter(string $search, int $categoryId, bool $isPublic, bool $isArchived = false): array
 {
-    $where = 'b.deleted_at IS NULL';
+    $where = $isArchived ? 'b.deleted_at IS NOT NULL' : 'b.deleted_at IS NULL';
     $params = [];
 
     if ($isPublic) {
@@ -34,13 +36,22 @@ function list_books(string $search, int $categoryId, int $page, bool $isPublic =
         $params[] = $categoryId;
     }
 
+    return [$where, $params];
+}
+
+/** One page of books. */
+function list_books(string $search, int $categoryId, int $page, bool $isPublic = false, bool $isNewestFirst = false, bool $isArchived = false): array
+{
+    [$where, $params] = book_filter($search, $categoryId, $isPublic, $isArchived);
+
     return page_of(
-        "b.book_id, b.title, b.isbn, b.resource_type, g.code,
+        "b.book_id, b.category_id, b.title, b.isbn, b.resource_type, b.cover_url, b.deleted_at, g.code, g.color,
          (SELECT STRING_AGG(a.name, ', ') WITHIN GROUP (ORDER BY a.name) FROM dbo.libsys_book_authors AS x JOIN dbo.libsys_authors AS a ON a.author_id = x.author_id WHERE x.book_id = b.book_id) AS authors,
          (SELECT COUNT(*) FROM dbo.libsys_book_copies AS c WHERE c.book_id = b.book_id AND c.deleted_at IS NULL) AS copies,
          (SELECT COUNT(*) FROM dbo.libsys_book_copies AS c WHERE c.book_id = b.book_id AND c.deleted_at IS NULL AND c.status = 'AVAILABLE') AS available",
         "dbo.libsys_books AS b JOIN dbo.libsys_categories AS g ON g.category_id = b.category_id WHERE $where",
-        'b.title, b.book_id',
+        $isNewestFirst ? 'CAST(b.created_at AS DATE) DESC, CHECKSUM(b.title), b.book_id'
+            : sort_order(['title' => 'b.title', 'authors' => 'authors', 'category' => 'g.code', 'type' => 'b.resource_type', 'available' => 'available', 'archived' => 'b.deleted_at'], 'b.title, b.book_id', 'b.book_id'),
         $params,
         $page
     );
@@ -52,7 +63,7 @@ function find_book(int $bookId, bool $lock = false): ?array
 
     return row_of(
         "SELECT b.book_id, b.isbn, b.category_id, b.title, b.subtitle, b.publisher, b.published_year, b.language, b.pages,
-                b.description, b.resource_type, b.google_volume_id, g.code, g.name AS category
+                b.description, b.resource_type, b.google_volume_id, b.cover_url, g.code, g.name AS category
          FROM dbo.libsys_books AS b $hint
          JOIN dbo.libsys_categories AS g ON g.category_id = b.category_id
          WHERE b.book_id = ? AND b.deleted_at IS NULL",
@@ -305,6 +316,30 @@ function delete_book(array $actor, int $bookId): array
 
         db()->prepare('UPDATE dbo.libsys_books SET deleted_at = GETDATE(), updated_at = GETDATE() WHERE book_id = ?')->execute([$bookId]);
         audit_log($actor['user_id'], 'DELETE', 'books', $bookId, ['title' => $book['title']], null);
+
+        return [];
+    });
+}
+
+/** Brings an archived book back, without copies (restore those on its page). Refused when another book has its ISBN now. */
+function restore_book(array $actor, int $bookId): array
+{
+    return in_transaction(function () use ($actor, $bookId): array {
+        $book = row_of('SELECT book_id, title, isbn FROM dbo.libsys_books WITH (UPDLOCK, HOLDLOCK) WHERE book_id = ? AND deleted_at IS NOT NULL', [$bookId]);
+        if ($book === null) {
+            return ['' => 'This book is not archived.'];
+        }
+
+        $same = $book['isbn'] === null ? null : row_of(
+            'SELECT title FROM dbo.libsys_books WITH (UPDLOCK, HOLDLOCK) WHERE isbn = ? AND deleted_at IS NULL',
+            [$book['isbn']]
+        );
+        if ($same !== null) {
+            return ['' => "\"{$same['title']}\" has this ISBN now, so this book can't come back. Add copies to that one."];
+        }
+
+        db()->prepare('UPDATE dbo.libsys_books SET deleted_at = NULL, updated_at = GETDATE() WHERE book_id = ?')->execute([$bookId]);
+        audit_log($actor['user_id'], 'UPDATE', 'books', $bookId, ['archived' => true], ['archived' => false]);
 
         return [];
     });

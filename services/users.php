@@ -17,9 +17,10 @@ const NOT_ADMIN_NOW = ['' => 'You are no longer an admin.'];
 // Reading
 // ---------------------------------------------------------------------------
 
-function list_users(string $search, string $role, string $status, int $page): array
+/** $isArchived lists the archived (soft deleted) accounts instead of the open ones. */
+function list_users(string $search, string $role, string $status, int $page, bool $isArchived = false): array
 {
-    $where = 'u.deleted_at IS NULL';
+    $where = $isArchived ? 'u.deleted_at IS NOT NULL' : 'u.deleted_at IS NULL';
     $params = [];
 
     if ($search !== '') {
@@ -36,13 +37,14 @@ function list_users(string $search, string $role, string $status, int $page): ar
     }
 
     return page_of(
-        'u.public_id, u.first_name, u.last_name, u.email, u.status, r.name AS role, t.name AS member_type, e.employee_no',
+        'u.user_id, u.public_id, u.first_name, u.last_name, u.email, u.phone, u.status, u.email_verified_at, u.last_login_at, u.created_at,
+         u.deleted_at, u.anonymized_at, r.name AS role, t.name AS member_type, e.employee_no',
         "dbo.libsys_users AS u
          JOIN dbo.libsys_roles AS r ON r.role_id = u.role_id
          JOIN dbo.libsys_member_types AS t ON t.member_type_id = u.member_type_id
          LEFT JOIN dbo.libsys_employees AS e ON e.employee_id = u.employee_id
          WHERE $where",
-        'u.last_name, u.first_name, u.user_id',
+        sort_order(['name' => 'u.last_name, u.first_name', 'email' => 'u.email', 'role' => 'r.name', 'type' => 't.name', 'status' => 'u.status', 'archived' => 'u.deleted_at', 'login' => 'u.last_login_at'], $isArchived ? 'u.deleted_at DESC, u.user_id DESC' : 'u.last_name, u.first_name, u.user_id', 'u.user_id'),
         $params,
         $page
     );
@@ -92,7 +94,7 @@ function user_loans(int $userId): array
 function user_penalties(int $userId): array
 {
     return rows_of(
-        'SELECT TOP 50 type, status, reason, starts_at, ends_at, resolution_note
+        'SELECT TOP 50 penalty_id, type, status, reason, starts_at, ends_at, resolution_note
          FROM dbo.libsys_penalties WHERE user_id = ? ORDER BY starts_at DESC, penalty_id DESC',
         [$userId]
     );
@@ -335,12 +337,13 @@ function set_user_active(array $actor, string $publicId, bool $active): array
     });
 }
 
+/** Archives the account (soft delete): it can't log in, and its email, phone and employee number become free. */
 function delete_user(array $actor, string $publicId): array
 {
     return change_user($actor, $publicId, function (array $user) use ($actor): array {
         $problem = closing_problem($user['user_id']);
         if ($problem !== null) {
-            return ['' => "$problem It can't be deleted."];
+            return ['' => "$problem It can't be archived."];
         }
 
         db()->prepare("UPDATE dbo.libsys_users SET deleted_at = GETDATE(), status = 'INACTIVE', updated_at = GETDATE() WHERE user_id = ?")->execute([$user['user_id']]);
@@ -375,4 +378,56 @@ function send_user_reset(array $actor, string $publicId): array
     audit_log($actor['user_id'], 'UPDATE', 'users', $target['user_id'], null, ['reason' => 'password reset link sent']);
 
     return [];
+}
+
+/**
+ * Brings an archived account back, deactivated, so the admin decides when it may log in again.
+ * Refused once it was anonymized, or when its email, phone or employee number belongs to another account now.
+ */
+function restore_user(array $actor, string $publicId): array
+{
+    if (!preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $publicId)) {
+        return USER_GONE;
+    }
+
+    try {
+        return in_transaction(function () use ($actor, $publicId): array {
+            if (!lock_admins($actor['user_id'])) {
+                return NOT_ADMIN_NOW;
+            }
+
+            $user = row_of(
+                'SELECT user_id, email, phone, employee_id, anonymized_at FROM dbo.libsys_users WITH (UPDLOCK, HOLDLOCK)
+                 WHERE public_id = ? AND deleted_at IS NOT NULL',
+                [$publicId]
+            );
+            if ($user === null) {
+                return ['' => 'This account is not archived anymore.'];
+            }
+            if ($user['anonymized_at'] !== null) {
+                return ['' => 'This account was anonymized, so it can\'t come back. Make a new one.'];
+            }
+
+            $taken = count_of(
+                'SELECT COUNT(*) FROM dbo.libsys_users
+                 WHERE deleted_at IS NULL AND user_id <> ?
+                   AND (email = ? OR (phone IS NOT NULL AND phone = ?) OR (employee_id IS NOT NULL AND employee_id = ?))',
+                [$user['user_id'], $user['email'], $user['phone'], $user['employee_id']]
+            );
+            if ($taken > 0) {
+                return ['' => 'Another account uses this email, phone or employee number now, so this one can\'t come back.'];
+            }
+
+            db()->prepare("UPDATE dbo.libsys_users SET deleted_at = NULL, status = 'INACTIVE', updated_at = GETDATE() WHERE user_id = ?")
+                ->execute([$user['user_id']]);
+            audit_log($actor['user_id'], 'UPDATE', 'users', $user['user_id'], ['archived' => true], ['archived' => false, 'status' => 'INACTIVE']);
+
+            return [];
+        });
+    } catch (PDOException $error) {
+        if ($error->getCode() === '23000') {
+            return ['' => 'Another account uses this email, phone or employee number now, so this one can\'t come back.'];
+        }
+        throw $error;
+    }
 }

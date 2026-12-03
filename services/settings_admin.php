@@ -15,6 +15,27 @@ const TYPE_LIMITS = [
     'renewal_days' => ['Days one renewal adds', 1, 365],
 ];
 
+/** What each tab of the Policies page is about: group => [icon, short text]. Borrowing is the member types. */
+const SETTING_GROUPS = [
+    'Borrowing' => ['book', 'How many books, for how long, and renewals'],
+    'General' => ['building', 'The library\'s name, hours, contacts and rules'],
+    'Requests' => ['cart', 'Online requests, pickups and missed pickups'],
+    'Reminders' => ['clock', 'When due-soon and membership reminders go out'],
+    'Penalties' => ['alert', 'Grace days, suspensions and strikes'],
+    'Lost books' => ['find', 'When a book counts as lost, and replacing it'],
+    'Floor work' => ['shelf', 'Reshelving alerts and skipped books'],
+    'Payments' => ['money', 'Online payments and renewing early'],
+    'Security' => ['user', 'Logins, passwords, sessions and links'],
+    'Privacy' => ['card', 'The privacy notice and keeping data'],
+    'System' => ['gear', 'Set by the system, read-only'],
+];
+
+/** The id of a group's tab, also used after a save to open the same tab again: "Lost books" => "lost-books". */
+function setting_group_slug(string $group): string
+{
+    return strtolower(str_replace(' ', '-', $group));
+}
+
 /** All settings by group, in a fixed order. */
 function settings_by_group(): array
 {

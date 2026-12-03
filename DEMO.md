@@ -1,6 +1,6 @@
 # Demo script
 
-About 13 minutes, plus questions. It works without a scanner, QR key, email or PayMongo.
+About 13 minutes, plus questions. It works without a scanner, email or PayMongo.
 
 ## The day before
 
@@ -8,6 +8,7 @@ About 13 minutes, plus questions. It works without a scanner, QR key, email or P
 - [ ] Start Apache in XAMPP and open the site at the address you will use.
 - [ ] Log in as each demo account once, so passwords don't surprise you: librarian, shelf, admin, Kaye.
 - [ ] Open two browsers, for example Chrome and Edge, so two people can be logged in at once. One browser holds only one login.
+- [ ] Reset the mock data the day before (`php database/reset_mock_data.php`), so the cast below is as described and nothing from rehearsals is left.
 - [ ] Check the cast below. The mock dates count from the day it was seeded, so some people change over time.
 - [ ] Zoom the browser to 125% so people at the back can read it.
 - [ ] Close `config.php`, your email and SSMS. Never show the config on screen.
@@ -35,7 +36,7 @@ Everything you finish is saved, so **the demo can only be done once with this ca
 - **Iris** instead of Kaye (`iris.mendoza@example.com`)
 - **How to Win Friends and Influence People** instead of Atomic Habits
 - **Leaders Eat Last** (BUSN 7) instead of Good to Great
-- **Eve** instead of Cora. Eve has an unfinished online payment, so the cash button is missing. That shows the rule, but not the sale
+- **Eve** instead of Cora. Eve has an unfinished online payment, so Transactions shows no plans for her. That shows the rule, but not the sale
 - For Dino, scan both books, read the screen, and press **Start over** instead of Finish
 
 Afterward, return the rehearsal books at the desk.
@@ -63,7 +64,7 @@ Afterward, return the rehearsal books at the desk.
 ### 4. Pull run (1.5 minutes), second browser, as Sam
 
 1. Open **Pull run**. Point at the order: shelves, then the Just returned shelf.
-2. Note Kaye's call number. Open **Desk → Hold shelf**, type it, press **Done**.
+2. Open **Requests**. Find Kaye's book and press **Approve** (you have it in hand). It goes to the hold shelf.
 3. Back in Kaye's browser, reload the dashboard: "Ready, pick up by…" and the message.
 
 > "The list is in walking order, and works on a phone. If a book isn't there, 'Not found' finds another copy, or tells the member honestly."
@@ -71,13 +72,13 @@ Afterward, return the rehearsal books at the desk.
 ### 5. Pickup and a walk-in together (2 minutes), as Lia
 
 1. Log Sam out, log in as Lia. Open **Desk**.
-2. Open "No QR code?". Search **kaye** *without* ticking the box and click the name: it refuses.
-3. Tick **I saw their ID** and click the name again.
-4. Type Kaye's call number, Enter. Type **BUSN 1**, Enter. Press **Finish**.
+2. Type Kaye's card number (from her **My card** page) in the first box, or open "No card?" and search **kaye**.
+3. The screen says what to compare on her ID. Press **Does not match** first: nobody is served. Try again and press **ID matches**.
+4. Her book shows under **Ready for pickup**. Press **Add to checkout** (or scan it). Type **BUSN 1**, Enter. Press **Finalize**, then show the receipt and **Print receipt**.
 
 > "Nothing is saved until Finish, and then all the rules run again. One scan replaces a logbook line. The receipt goes out right away."
 
-If the QR key is set: open **My card** on a phone instead, and scan it.
+With a scanner: open **My card** on a phone and scan its QR code instead of typing.
 
 ### 6. A late return (2 minutes), as Lia
 
@@ -89,9 +90,9 @@ If the QR key is set: open **My card** on a phone instead, and scan it.
 
 ### 7. An outsider buys a membership (1 minute), as Lia
 
-1. **Desk → Checkout**, search **cora**, tick the box, open.
-2. Point at "no active membership". Press **Cash: 1 month**, confirm.
-3. Open **Transactions**. There is no Void button on it.
+1. **Transactions → Take a cash payment**, search **cora**, tick the box, open.
+2. Point at "No active membership". Press **Cash: 1 month**, confirm.
+3. Look at the new row under Every payment. There is no Void button on it.
 
 > "I recorded it, so I can't void it. Another staff member has to. Wrong entries are never edited or deleted."
 
@@ -135,7 +136,7 @@ Measure these yourself before the presentation, three times each, and write down
 | Two people want the last copy? | The member and the copy are locked, and a unique index allows one active loan per copy. Not yet tested with two real people |
 | What if the internet is down? | Only Google Books, PayMongo and email need it. The rest needs the database server |
 | What if the PC is off at night? | The nightly job catches up, and never sends a message twice |
-| Why doesn't a screenshot of the QR code work? | It is signed and expires after a few minutes |
+| Can someone borrow with another person's card number? | No. The card only finds the account. The desk checks an ID every time before serving anyone |
 | Why can't employees be fined? | The Labor Code only allows wage deductions in limited cases, so I used suspensions and replacement instead |
 | Is personal data safe? | Consent with a version, roles, masked audit logs, and no ID details stored. It still needs HTTPS, and deleting old personal data is not built yet |
 | Why store both `call_no` and `copy_no`? | People and scanners use COOK 41. The number alone sorts 3 before 12 |

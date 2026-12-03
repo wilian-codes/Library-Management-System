@@ -16,9 +16,9 @@ try {
     $me = ['user_id' => (int) $one("SELECT user_id FROM dbo.libsys_users WHERE email='admin@example.com'")];
     $ben = ['user_id' => (int) $one("SELECT user_id FROM dbo.libsys_users WHERE email='ben.santos@example.com'")];
     echo "-- reading\n";
-    foreach (['categories' => 5, 'authors' => null, 'locations' => 1, 'shelves' => 10, 'departments' => 8, 'plans' => 2] as $n => $c) { $r = list_items($L($n), '', 1); check("list $n", $c === null ? $r['total'] > 50 : $r['total'] === $c, (string) $r['total']); check("search $n, % is plain text", list_items($L($n), '%', 1)['total'] === 0 && list_items($L($n), "' OR 1=1--", 1)['total'] === 0); }
+    foreach (['categories' => 5, 'authors' => null, 'shelves' => 10, 'departments' => 8, 'plans' => 2] as $n => $c) { $r = list_items(list_definitions()[$n], '', 1); check("list $n", $c === null ? $r['total'] > 50 : $r['total'] === $c, (string) $r['total']); check("search $n, % is plain text", list_items(list_definitions()[$n], '%', 1)['total'] === 0 && list_items(list_definitions()[$n], "' OR 1=1--", 1)['total'] === 0); }
     check('shelf sign', list_items($L('shelves'), 'BAKE', 1)['rows'][0]['sign'] === 'BAKE 1–20', json_encode(list_items($L('shelves'), 'BAKE', 1)['rows'][0]));
-    check('unknown list', $L('users') === null && $L('') === null);
+    check('unknown list', $L('users') === null && $L('') === null && $L('locations') === null && $L('authors') === null);
 
     echo "-- categories\n"; $C = $L('categories');
     check('add', save_item($me, $C, null, ['code' => 'ARTS', 'name' => 'Arts', 'description' => "a\nb"]) === [] && $log()['action'] === 'CREATE' && $log()['module'] === 'categories'); $id = $idOf('categories', 'category_id', "code='ARTS'");
@@ -31,7 +31,7 @@ try {
     check('delete', delete_item($me, $C, $id) === [] && find_item($C, $id) === null && delete_item($me, $C, $id) !== [] && save_item($me, $C, $id, ['name' => 'x']) !== []);
     check('a deleted code is still too close', isset(save_item($me, $C, null, ['code' => 'ART', 'name' => 'x'])['code'], save_item($me, $C, null, ['code' => 'ARTS', 'name' => 'x'])['code']));
 
-    echo "-- authors and locations\n"; $A = $L('authors'); $O = $L('locations');
+    echo "-- authors and locations\n"; $A = list_definitions()['authors']; $O = list_definitions()['locations'];   // no page anymore, but shelves still use the rules
     check('author add, same name refused', save_item($me, $A, null, ['name' => ' New  Author ']) === [] && isset(save_item($me, $A, null, ['name' => 'new author'])['name'], save_item($me, $A, null, ['name' => ''])['name'], save_item($me, $A, null, ['name' => str_repeat('a', 201)])['name'], save_item($me, $A, null, ['name' => ['x']])['name']));
     $a = $idOf('authors', 'author_id', "name='New Author'"); check('author rename', save_item($me, $A, $a, ['name' => 'Newer']) === [] && isset(save_item($me, $A, $a, ['name' => 'Peter Reinhart'])['name']));
     check('author with books not deleted, other is', isset(delete_item($me, $A, $idOf('authors', 'author_id', "name='Peter Reinhart'"))['']) && delete_item($me, $A, $a) === []);
@@ -54,6 +54,25 @@ try {
     check('shelf with copies not deleted', isset(delete_item($me, $S, $sid)[''])); check('empty shelf deleted, its code is free', delete_item($me, $S, $idOf('shelves', 'shelf_id', "code='BAKE-4'")) === [] && save_item($me, $S, null, ['code' => 'BAKE-4', 'start_no' => '61', 'end_no' => '70'] + $s) === []);
     check('location with shelves not deleted', isset(delete_item($me, $O, $o)['']));
 
+    echo "-- colours, archive and restore\n";
+    $bakeId = $idOf('categories', 'category_id', "code='BAKE'"); $bakeRow = find_item($C, $bakeId); $colorOf = fn() => $one("SELECT color FROM dbo.libsys_categories WHERE category_id=$bakeId");
+    check('a colour from the set', save_item($me, $C, $bakeId, ['color' => 'TEAL'] + $bakeRow) === [] && $colorOf() === 'TEAL' && isset(save_item($me, $C, $bakeId, ['color' => 'teal'] + $bakeRow)['color']) && save_item($me, $C, $bakeId, ['color' => ''] + $bakeRow) === [] && $colorOf() === null);
+    $b4 = $idOf('shelves', 'shelf_id', "code='BAKE-4' AND deleted_at IS NULL"); $inList = fn($archived) => in_array($b4, array_column(list_items($S, 'BAKE-4', 1, $archived)['rows'], 'shelf_id'), true);
+    check('archive, then it is on the Archived list', delete_item($me, $S, $b4) === [] && $inList(true) && !$inList(false));
+    check('restored', restore_item($me, $S, $b4) === [] && $one("SELECT COUNT(*) FROM dbo.libsys_shelves WHERE shelf_id=$b4 AND deleted_at IS NULL") == 1 && $log()['action'] === 'UPDATE' && str_contains($log()['n'], 'archived'));
+    check('restore: only archived ones', isset(restore_item($me, $S, $b4)['']));
+    delete_item($me, $S, $b4); save_item($me, $S, null, ['code' => 'BAKE-5', 'start_no' => '61', 'end_no' => '65'] + $s);
+    check('restore refused when its range is taken now', str_contains(restore_item($me, $S, $b4)[''] ?? '', 'already holds'));
+    $shelfBooks = shelf_copies($b1); $numbers = array_column($shelfBooks, 'copy_no'); $sorted = $numbers; sort($sorted); check('a shelf lists its copies in order', count($shelfBooks) > 0 && $numbers === $sorted);
+    // A book whose copies are all on the shelf: withdraw them, then archive and restore the book.
+    $book = (int) $one("SELECT TOP 1 b.book_id FROM dbo.libsys_books b WHERE b.deleted_at IS NULL AND EXISTS (SELECT 1 FROM dbo.libsys_book_copies c WHERE c.book_id=b.book_id) AND NOT EXISTS (SELECT 1 FROM dbo.libsys_book_copies c WHERE c.book_id=b.book_id AND c.deleted_at IS NULL AND c.status <> 'AVAILABLE') ORDER BY b.book_id");
+    $pdo->exec("UPDATE dbo.libsys_book_copies SET deleted_at = GETDATE(), withdraw_reason = 'test' WHERE book_id = $book AND deleted_at IS NULL");
+    $pdo->exec("UPDATE dbo.libsys_books SET isbn = '9780000000002' WHERE book_id = $book");
+    check('book archived and listed there', delete_book($me, $book) === [] && in_array($book, array_column(list_books('', 0, 1, isArchived: true)['rows'], 'book_id'), true), (string) $book);
+    check('book restored, without copies', restore_book($me, $book) === [] && find_book($book) !== null && isset(restore_book($me, $book)['']));
+    delete_book($me, $book); $pdo->exec("UPDATE dbo.libsys_books SET isbn = '9780000000002' WHERE book_id = (SELECT TOP 1 book_id FROM dbo.libsys_books WHERE deleted_at IS NULL AND book_id <> $book ORDER BY book_id)");
+    check('book restore refused when its ISBN is used now', str_contains(restore_book($me, $book)[''] ?? '', 'ISBN'));
+
     echo "-- departments and plans\n"; $D = $L('departments'); $P = $L('plans'); $it = $idOf('departments', 'department_id', "code='IT'");
     check('department add', save_item($me, $D, null, ['code' => 'NEW', 'name' => 'New', 'is_active' => '1']) === []); $d = $idOf('departments', 'department_id', "code='NEW'");
     check('used department: not switched off, not deleted', isset(save_item($me, $D, $it, ['code' => 'IT', 'name' => 'IT'])['']) && isset(delete_item($me, $D, $it)['']));
@@ -65,7 +84,7 @@ try {
     check('plan being paid not deleted, new one is', isset(delete_item($me, $P, $m1)['']) && save_item($me, $P, null, ['name' => '6 months', 'months' => '6', 'price' => '300', 'is_active' => '1']) === [] && delete_item($me, $P, $idOf('membership_plans', 'plan_id', 'months=6')) === []);
 
     echo "-- settings\n"; $G = settings_by_group(); $form = fn($g) => array_column($G[$g], 'setting_value', 'setting_key');
-    check('40 settings in 10 groups', count($G) === 10 && array_sum(array_map('count', $G)) === 40);
+    check('42 settings in 10 groups', count($G) === 10 && array_sum(array_map('count', $G)) === 42);
     foreach (array_diff(array_keys($G), ['System']) as $g) { $n = $logs(); check("$g: saving it unchanged changes nothing", save_settings($me, $g, $form($g)) === [] && $logs() === $n, json_encode(save_settings($me, $g, $form($g)))); }
     check('change and log', save_settings($me, 'Requests', ['pickup_days' => '5'] + $form('Requests')) === [] && $one("SELECT setting_value FROM dbo.libsys_settings WHERE setting_key='pickup_days'") === '5' && [$log()['module'], $log()['record_id'], $log()['o'], $log()['n']] === ['settings', 'pickup_days', '{"value":"3"}', '{"value":"5"}'] && (int) $one("SELECT updated_by FROM dbo.libsys_settings WHERE setting_key='pickup_days'") === $me['user_id']);
     foreach (['0', '31', 'abc', '-5', '1.5', '', ['5']] as $v) { check('pickup_days ' . json_encode($v) . ' refused', isset(save_settings($me, 'Requests', ['pickup_days' => $v] + $form('Requests'))['pickup_days'])); }

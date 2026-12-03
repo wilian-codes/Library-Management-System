@@ -1,5 +1,5 @@
 // Sends every <form data-api="..."> with fetch and shows the answer.
-// data-confirm="..." asks first.
+// data-confirm="..." asks first, in a box on the page (ui.js). data-confirm-yes names the yes button, data-confirm-danger makes it red.
 
 function showError(form, field, text) {
     const input = field ? form.elements.namedItem(field) : null;
@@ -13,9 +13,10 @@ function showError(form, field, text) {
         message.id = `${input.id}-error`;
         input.setAttribute('aria-invalid', 'true');
         input.setAttribute('aria-describedby', message.id);
-        input.after(message);
+        (input.closest('label.check, .password-wrap') ?? input).after(message);
     } else {
         form.prepend(message);
+        window.toast?.(text, 'bad');
     }
 }
 
@@ -36,7 +37,7 @@ document.addEventListener('submit', async (event) => {
 
     event.preventDefault();
 
-    if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) {
+    if (form.dataset.confirm && !await window.askFirst({ text: form.dataset.confirm, yes: form.dataset.confirmYes, isDanger: form.dataset.confirmDanger !== undefined })) {
         return;
     }
 

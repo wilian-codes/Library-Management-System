@@ -35,11 +35,16 @@ require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
-    <main>
-        <p><a href="<?= e(url('pages/users.php')) ?>">All users</a></p>
-        <h1><?= e($title) ?></h1>
-        <p class="muted"><?= e(label_of($user['role'])) ?>, <?= e(label_of($user['status'])) ?></p>
-        <?php done_message(); ?>
+    <main class="page auto-grid">
+        <div class="page-top"><a class="button light" href="<?= e(url('pages/users.php')) ?>" data-back><?= icon('go') ?>All users</a></div>
+        <section class="page-head">
+            <div>
+                <p class="eyebrow">Administration</p>
+                <h1><?= e($title) ?></h1>
+                <p class="muted"><?= e(label_of($user['role'])) ?>, <?= e(label_of($user['status'])) ?></p>
+            </div>
+        </section>
+        <?php done_message('Account'); ?>
 
         <section class="card">
             <h2>Account</h2>
@@ -83,7 +88,7 @@ require __DIR__ . '/../components/header.php';
                 if (!$isInactive) {
                     $action('deactivate', 'Deactivate', 'Deactivate this account? They are logged out at once.');
                 }
-                $action('delete', 'Delete', 'Delete this account? Its email, phone and employee number become free. This cannot be undone here.', 'danger');
+                $action('delete', 'Archive', 'Archive this account? It can no longer log in, and its email, phone and employee number become free. It can be restored from Users, Archived.', 'danger');
                 ?>
             </section>
         <?php endif; ?>
@@ -93,8 +98,8 @@ require __DIR__ . '/../components/header.php';
             <?php if (!$loans): ?>
                 <p>Nothing yet.</p>
             <?php else: ?>
-                <table>
-                    <thead><tr><th>Title</th><th>Call number</th><th>Status</th><th>Borrowed</th><th>Due</th><th>Returned</th></tr></thead>
+                <table class="data-table">
+                    <thead><tr><th>Title</th><th>Call number</th><th data-filter>Status</th><th>Borrowed</th><th>Due</th><th>Returned</th></tr></thead>
                     <tbody>
                     <?php foreach ($loans as $row): ?>
                         <tr>
@@ -114,16 +119,36 @@ require __DIR__ . '/../components/header.php';
         <?php if ($penalties): ?>
             <section class="card">
                 <h2>Penalties</h2>
-                <table>
-                    <thead><tr><th>Type</th><th>Status</th><th>Reason</th><th>From</th><th>Until</th></tr></thead>
+                <table class="data-table">
+                    <thead><tr><th data-filter>Type</th><th data-filter>Status</th><th>Reason</th><th>From</th><th>Until</th><th data-nosort><span class="unseen">Waive</span></th></tr></thead>
                     <tbody>
                     <?php foreach ($penalties as $row): ?>
                         <tr>
-                            <td><?= e(label_of($row['type'])) ?></td>
-                            <td><?= e(label_of($row['status'])) ?></td>
-                            <td><?= e($row['reason']) ?><?= $row['resolution_note'] === null ? '' : '. ' . e($row['resolution_note']) ?></td>
-                            <td><?= e(format_date($row['starts_at'])) ?></td>
-                            <td><?= e(format_date($row['ends_at'])) ?></td>
+                            <td data-label="Type"><?= e(label_of($row['type'])) ?></td>
+                            <td data-label="Status"><span class="badge <?= $row['status'] === 'ACTIVE' ? 'bad' : 'ok' ?>"><?= e(label_of($row['status'])) ?></span></td>
+                            <td data-label="Reason"><?= e($row['reason']) ?><?= $row['resolution_note'] === null ? '' : '. ' . e($row['resolution_note']) ?></td>
+                            <td data-label="From"><?= e(format_date($row['starts_at'])) ?></td>
+                            <td data-label="Until"><?= e(format_date($row['ends_at'])) ?></td>
+                            <td>
+                                <?php if ($row['status'] === 'ACTIVE' && !$isOwn): ?>
+                                    <button class="small-button" type="button" command="show-modal" commandfor="waive_<?= e($row['penalty_id']) ?>" data-open="waive_<?= e($row['penalty_id']) ?>">Waive</button>
+                                    <dialog class="sheet" id="waive_<?= e($row['penalty_id']) ?>" aria-labelledby="waive_<?= e($row['penalty_id']) ?>_title">
+                                        <h2 id="waive_<?= e($row['penalty_id']) ?>_title">Waive this <?= e(strtolower(label_of($row['type']))) ?>?</h2>
+                                        <p class="muted"><?= e($row['reason']) ?></p>
+                                        <form method="post" data-api="<?= e(url('api/penalties.php')) ?>">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="action" value="waive">
+                                            <input type="hidden" name="id" value="<?= e($row['penalty_id']) ?>">
+                                            <label for="reason_<?= e($row['penalty_id']) ?>">Reason, e.g. a staff mistake shown in the audit log</label>
+                                            <textarea id="reason_<?= e($row['penalty_id']) ?>" name="reason" rows="3" maxlength="500" required></textarea>
+                                            <div class="sheet-actions">
+                                                <button class="plain" type="button" command="close" commandfor="waive_<?= e($row['penalty_id']) ?>" data-close>Go back</button>
+                                                <button class="danger-full" type="submit">Waive</button>
+                                            </div>
+                                        </form>
+                                    </dialog>
+                                <?php endif; ?>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
@@ -134,8 +159,8 @@ require __DIR__ . '/../components/header.php';
         <?php if ($payments): ?>
             <section class="card">
                 <h2>Payments</h2>
-                <table>
-                    <thead><tr><th>Date</th><th>For</th><th>Method</th><th>Status</th><th class="number">Amount</th></tr></thead>
+                <table class="data-table">
+                    <thead><tr><th>Date</th><th>For</th><th>Method</th><th data-filter>Status</th><th class="number">Amount</th></tr></thead>
                     <tbody>
                     <?php foreach ($payments as $row): ?>
                         <tr>

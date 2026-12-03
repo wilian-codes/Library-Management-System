@@ -30,6 +30,12 @@ function url(string $path): string
     return base_path() . '/' . ltrim($path, '/');
 }
 
+/** The address of a style or script. It changes when the file does, so browsers never keep an old copy. */
+function asset(string $path): string
+{
+    return url($path) . '?v=' . filemtime(__DIR__ . "/../$path");
+}
+
 function redirect(string $path): never
 {
     header('Location: ' . url($path), true, 303);
@@ -120,7 +126,8 @@ function after_response(callable $work): void
 
 function send_security_headers(): void
 {
-    header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'");
+    // blob: only for the preview of a picture chosen for upload, which never leaves the browser
+    header("Content-Security-Policy: default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; form-action 'self'; base-uri 'self'");
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: same-origin');
     header('Cache-Control: no-store');   // so the Back button can't show a page after logout

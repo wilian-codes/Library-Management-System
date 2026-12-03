@@ -12,7 +12,7 @@ $errors = fn(?string $error): array => $error === null ? [] : ['' => $error];
 $bookId = record_id($_POST['book'] ?? null);
 
 match ($_POST['action'] ?? '') {
-    'request' => answer_form($errors(request_book($user['user_id'], $bookId)), 'pages/dashboard.php?done=requested'),
-    'cancel' => answer_form($errors(cancel_request($user['user_id'], clean_text($_POST['id'] ?? ''))), 'pages/dashboard.php?done=cancelled'),
+    'request' => answer_form($errors(request_book($user['user_id'], $bookId)), 'pages/history.php?done=requested'),
+    'cancel' => answer_form($errors(cancel_request($user['user_id'], clean_text($_POST['id'] ?? ''))), 'pages/history.php?done=cancelled'),
     default => fail(400, 'Unknown action.'),
 };

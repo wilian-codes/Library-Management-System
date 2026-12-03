@@ -134,7 +134,7 @@ function do_sweep(array $staff, array $plan, array &$tellHr): array
     foreach ($found as $userId => $items) {
         $messages[] = add_notification(
             $userId, 'FOUND_ON_FLOOR', 'We found your book',
-            "We found this in the library and checked it in. Next time, bring it to the desk.\n" . implode("\n", array_column($items, 'line'))
+            "We found this in the library and checked it in:\n" . implode("\n", array_column($items, 'line')) . "\n\nNext time, please bring it to the desk."
         );
         foreach (array_unique(array_column($items, 'session_id')) as $sessionId) {
             array_push($messages, ...close_if_done($sessionId, $userId));
@@ -164,7 +164,7 @@ function do_sweep(array $staff, array $plan, array &$tellHr): array
 function reshelve_list(): array
 {
     return rows_of(
-        "SELECT c.copy_id, c.call_no, c.status, c.reshelve_skips, b.title, s.code AS shelf
+        "SELECT c.copy_id, c.call_no, c.status, c.reshelve_skips, b.title, b.category_id, s.code AS shelf
          FROM dbo.libsys_book_copies AS c
          JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
          JOIN dbo.libsys_categories AS g ON g.category_id = b.category_id
@@ -175,35 +175,53 @@ function reshelve_list(): array
 }
 
 /**
- * $shown are the copies on the list, $ticked the ones in their place now. The rest stay on the list, one skip more.
- * A copy that was requested, lent or moved meanwhile is left alone. Returns errors.
+ * The end-of-day run. $shown are the copies on the checklist, $ticked the ones put on their shelf.
+ * A copy left unticked wasn't on the Just returned shelf: it is marked MISSING (CLAUDE.md 5.6).
+ * A copy that was requested, lent or moved meanwhile is left alone. Returns ['errors'] or ['summary'].
  */
 function finish_reshelving(array $staff, array $shown, array $ticked): array
 {
     if (!$shown) {
-        return ['' => 'There is nothing to put away.'];
+        return ['errors' => ['' => 'There is nothing to put away.']];
     }
 
     $shown = array_unique($shown);
     sort($shown);
 
     return in_transaction(function () use ($staff, $shown, $ticked): array {
-        $done = $left = 0;
+        $done = 0;
+        $missing = [];
 
         foreach ($shown as $copyId) {
-            $isTicked = in_array($copyId, $ticked, true);
-            $update = db()->prepare(
-                $isTicked
-                    ? "UPDATE dbo.libsys_book_copies SET place = 'SHELF', reshelve_skips = 0, updated_at = GETDATE() WHERE copy_id = ? AND place = 'JUST_RETURNED' AND status = 'AVAILABLE' AND deleted_at IS NULL"
-                    : "UPDATE dbo.libsys_book_copies SET reshelve_skips = reshelve_skips + 1 WHERE copy_id = ? AND place = 'JUST_RETURNED' AND status = 'AVAILABLE' AND deleted_at IS NULL"
-            );
-            $update->execute([$copyId]);
-            $isTicked ? $done += $update->rowCount() : $left += $update->rowCount();
+            $copy = find_copy($copyId, lock: true);
+            if ($copy === null || $copy['deleted_at'] !== null || $copy['place'] !== 'JUST_RETURNED' || $copy['status'] !== 'AVAILABLE') {
+                continue;
+            }
+            if (in_array($copyId, $ticked, true)) {
+                db()->prepare("UPDATE dbo.libsys_book_copies SET place = 'SHELF', reshelve_skips = 0, updated_at = GETDATE() WHERE copy_id = ?")->execute([$copyId]);
+                $done++;
+                continue;
+            }
+
+            db()->prepare("UPDATE dbo.libsys_book_copies SET status = 'MISSING', place = 'UNKNOWN', missing_since = GETDATE(), reshelve_skips = 0, updated_at = GETDATE() WHERE copy_id = ?")
+                ->execute([$copyId]);
+            audit_log($staff['user_id'], 'MARK_MISSING', 'book_copies', $copyId, ['status' => 'AVAILABLE', 'place' => 'JUST_RETURNED'], ['status' => 'MISSING', 'reason' => 'not on the Just returned shelf at reshelving']);
+            $missing[] = [
+                'call_no' => $copy['call_no'],
+                'title' => $copy['title'],
+                'shelf' => $copy['shelf'],
+                'last' => row_of(
+                    "SELECT TOP 1 u.first_name + ' ' + u.last_name AS who, l.returned_at FROM dbo.libsys_loans AS l
+                     JOIN dbo.libsys_borrow_sessions AS s ON s.session_id = l.session_id JOIN dbo.libsys_users AS u ON u.user_id = s.user_id
+                     WHERE l.copy_id = ? AND l.returned_at IS NOT NULL ORDER BY l.returned_at DESC",
+                    [$copyId]
+                ),
+            ];
         }
 
-        audit_log($staff['user_id'], 'RESHELVE_RUN', 'book_copies', null, null, ['reshelved' => $done, 'left' => $left]);
+        audit_log($staff['user_id'], 'RESHELVE_RUN', 'book_copies', null, null, ['reshelved' => $done, 'missing' => count($missing)]);
 
-        return [];
+        return ['summary' => ['present' => $done, 'total' => $done + count($missing), 'missing' => $missing, 'at' => date('M j, g:i A')]];
     });
 }
 
@@ -387,4 +405,68 @@ function finish_check(array $staff, int $checkId): array
 
         return ['note' => "{$check['code']} is checked."];
     });
+}
+
+/**
+ * Finishes a shelf check from its checklist. $shown are the copies expected on the shelf, $present the ones ticked.
+ * $foundOut are copies from the out list that turned out to be on the shelf. Every unticked copy is a gap (missing).
+ * Each change is its own transaction, as with single taps, so one stale row stops nothing else. Returns ['error'] or ['notes'].
+ */
+function finish_checklist(array $staff, int $checkId, array $shown, array $present, array $foundOut): array
+{
+    $check = find_check($checkId);
+    if ($check === null || $check['status'] !== 'IN_PROGRESS') {
+        return ['error' => 'This check is finished.'];
+    }
+
+    $notes = [];
+    foreach (array_unique(array_diff($shown, $present)) as $copyId) {
+        $result = check_gap($staff, $checkId, $copyId);
+        $notes[] = $result['error'] ?? $result['note'];
+    }
+    foreach (array_unique($foundOut) as $copyId) {
+        $result = check_recovered($staff, $checkId, $copyId);
+        $notes[] = $result['error'] ?? $result['note'];
+    }
+
+    $result = finish_check($staff, $checkId);
+
+    return isset($result['error']) ? $result : ['notes' => array_values(array_filter($notes))];
+}
+
+/** Every shelf check, newest first, one page at a time. */
+function list_checks(string $search, int $page): array
+{
+    $where = '1 = 1';
+    $params = [];
+    if ($search !== '') {
+        $where = "(s.code LIKE ? ESCAPE '\\' OR u.first_name + ' ' + u.last_name LIKE ? ESCAPE '\\')";
+        array_push($params, like_text($search), like_text($search));
+    }
+
+    return page_of(
+        "k.check_id, k.status, k.started_at, k.finished_at, k.not_found_count, k.misplaced_count, k.recovered_count, s.code,
+         g.code + ' ' + CAST(s.start_no AS VARCHAR(10)) + N'–' + CAST(s.end_no AS VARCHAR(10)) AS sign, u.first_name + ' ' + u.last_name AS who",
+        "dbo.libsys_shelf_checks AS k
+         JOIN dbo.libsys_shelves AS s ON s.shelf_id = k.shelf_id
+         JOIN dbo.libsys_categories AS g ON g.category_id = s.category_id
+         JOIN dbo.libsys_users AS u ON u.user_id = k.checked_by
+         WHERE $where",
+        sort_order(['when' => 'k.started_at', 'shelf' => 's.code', 'who' => 'u.last_name, u.first_name', 'status' => 'k.status', 'missing' => 'k.not_found_count'],
+            'k.started_at DESC, k.check_id DESC', 'k.check_id DESC'),
+        $params,
+        $page
+    );
+}
+
+/** One check with who did it, for its summary. */
+function check_summary(int $checkId): ?array
+{
+    return row_of(
+        "SELECT k.check_id, k.status, k.started_at, k.finished_at, k.not_found_count, k.misplaced_count, k.recovered_count, s.code, s.shelf_id,
+                u.first_name + ' ' + u.last_name AS who
+         FROM dbo.libsys_shelf_checks AS k JOIN dbo.libsys_shelves AS s ON s.shelf_id = k.shelf_id JOIN dbo.libsys_users AS u ON u.user_id = k.checked_by
+         WHERE k.check_id = ?",
+        [$checkId]
+    );
 }

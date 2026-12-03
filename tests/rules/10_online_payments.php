@@ -14,6 +14,8 @@ $id = fn($n) => (int) $one("SELECT user_id FROM dbo.libsys_users WHERE email='$n
 $set = fn($cs, $v) => file_get_contents('http://127.0.0.1:8099/_set?id=' . $cs . '&v=' . rawurlencode(json_encode($v))); $mode = fn($m) => file_get_contents("http://127.0.0.1:8099/_mode?m=$m"); $log = fn() => json_decode(file_get_contents('http://127.0.0.1:8099/_log'), true);
 $last = fn($u) => find_payment((string) $one("SELECT TOP 1 public_id FROM dbo.libsys_transactions WHERE user_id=$u ORDER BY transaction_id DESC")); $ms = fn($p) => $pdo->query("SELECT status, starts_at, ends_at FROM dbo.libsys_memberships WHERE membership_id={$p['membership_id']}")->fetch();
 $before = $snap(); begin_test($pdo);
+// These cases buy several memberships in a row, so the renew window is opened wide here (rules/06 tests the window).
+$pdo->exec("UPDATE dbo.libsys_settings SET setting_value = '365' WHERE setting_key = 'membership_renew_days'");
 try {
     $plans = active_plans(); [$mo, $yr] = $plans; $fin = $id('finn.rivers'); $bob = $id('bob.hill'); $price = $mo['price'];
     $start = fn($u, $p = null, $pr = null) => start_online_payment($u, $p ?? $mo['plan_id'], $pr ?? $price);
@@ -28,6 +30,7 @@ try {
     $set($p['provider_ref'], ['payments' => [['status' => 'failed', 'amount' => 10000, 'currency' => 'PHP'], ['status' => 'paid', 'amount' => 10000, 'currency' => 'PHP']]]); $take(); check('paid', check_payment($p)['status'] === 'PAID'); $m = $ms($p); check('membership runs now, one month', $m['status'] === 'ACTIVE' && has_active_membership($fin) && abs(strtotime($m['ends_at']) - strtotime('+1 month')) < 120); check('receipt once', count($take()) === 1 && count(rows_of("SELECT 1 x FROM dbo.libsys_notifications WHERE user_id=? AND type='PAYMENT_RECEIPT' AND body LIKE '%paid online%'", [$fin])) === 1);
     check_payment($p); settle_payment($p['public_id']); check('second and third check change nothing', $ms($p) === $m && $take() === [] && (int) $one("SELECT COUNT(*) FROM dbo.libsys_memberships WHERE user_id=$fin AND status='ACTIVE'") === 1); fail_payment($p['public_id'], 'x'); check('a paid one can\'t fail later', $last($fin)['status'] === 'PAID' && $ms($p)['status'] === 'ACTIVE'); check('cancelling a paid one does nothing', cancel_payment($p) === 'PAID' && cancel_payment($last($fin)) === 'PAID');
     check('old payment object, still safe', check_payment($p)['status'] === 'PAID');
+    $pdo->exec("UPDATE dbo.libsys_memberships SET status = 'CANCELLED' WHERE user_id = $bob AND starts_at > GETDATE()"); // his mock early renewal runs past the window
     $e = $one("SELECT MAX(ends_at) FROM dbo.libsys_memberships WHERE user_id=$bob AND status='ACTIVE'"); $start($bob, $yr['plan_id'], $yr['price']); $q = $last($bob); $set($q['provider_ref'], ['payments' => [['status' => 'paid', 'amount' => 50000, 'currency' => 'PHP']]]); check_payment($q); check('early renewal starts after the last one', $ms($q)['starts_at'] === $e && $one("SELECT type FROM dbo.libsys_transactions WHERE transaction_id={$q['transaction_id']}") === 'RENEWAL');
 
     echo "-- cancelling and expiring\n"; $start($fin); $p = $last($fin); check('cancel: expired at PayMongo, failed here', cancel_payment($p) === 'FAILED' && $ms($p)['status'] === 'CANCELLED'); check('then a new one may start', isset($start($fin)['url'])); $p = $last($fin);
