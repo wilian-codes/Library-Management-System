@@ -19,9 +19,9 @@ check('login goes to dashboard', $r['code'] === 303 && str_ends_with($r['to'], '
 check('new session id after login', $j !== $old && $j !== '');
 $x = $old; $r = http('pages/dashboard.php', null, $x); check('old session id is useless', $r['code'] === 303);
 $want = [
-    'admin' => ['pages/dashboard.php', ['Logins, last 14 days', 'Accounts by role', 'Recent activity', 'Active accounts']],
-    'librarian' => ['pages/dashboard.php', ['Requests to approve', 'Pickups waiting', 'Cash today', 'Repair shelf', 'Loans per month', 'Overdue books']],
-    'shelf' => ['pages/dashboard.php', ['Requests to approve', 'Shelves to check today', 'Most used books']],
+    'admin' => ['pages/dashboard.php', ['Needs attention', 'Recent activity', 'Active accounts', 'Logins today']],
+    'librarian' => ['pages/dashboard.php', ['Needs attention', 'Overdue borrowings', 'Requests to approve', 'Pickups waiting', 'Cash today', 'Overdue now', 'Dino Garcia']],
+    'shelf' => ['pages/dashboard.php', ['Needs attention', 'Requests to pull', 'Shelves to check today', 'Today on the floor']],
     'ben.santos' => ['pages/history.php', ['My borrowing', 'is due ']],
     'dino.garcia' => ['pages/history.php', ['Overdue']],
     'ana.cruz' => ['pages/history.php', ['Ready at the desk']],

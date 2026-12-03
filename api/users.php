@@ -1,6 +1,6 @@
 <?php
 require __DIR__ . '/../services/bootstrap.php';
-require __DIR__ . '/../services/users.php';
+require_once __DIR__ . '/../services/users.php';
 
 $admin = api_guard('ADMIN');
 $id = clean_text($_POST['id'] ?? '');

@@ -1,10 +1,12 @@
 <?php
 // Adds a book, or changes one when ?id=... is given: its details, cover picture, copies and labels.
 // Each copy opens in a box on this page (Details): repair, found, change, withdraw and restore.
+// The History tab lists who borrowed each copy and any penalty that came from it (staff only, like the whole page).
 require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/copies.php';
 require __DIR__ . '/../components/field.php';
 require __DIR__ . '/../components/book_card.php';
+require __DIR__ . '/../components/loan_history.php';
 
 require_role('LIBRARIAN');
 
@@ -16,6 +18,8 @@ if (!$isNew && $book === null) {
 }
 
 $copies = $isNew ? [] : book_copies($book['book_id']);
+$history = $isNew ? [] : book_loan_history($book['book_id']);
+$useTotals = $isNew ? [] : book_use_totals($book['book_id'], $history);
 $activeCopies = array_filter($copies, fn($copy) => $copy['deleted_at'] === null);
 $value = fn(string $field): string => (string) ($book[$field] ?? '');
 
@@ -132,8 +136,13 @@ require __DIR__ . '/../components/header.php';
         </div>
 
         <?php if (!$isNew): ?>
-            <section class="card">
-                <h2>Copies <span class="count-pill"><?= e(count($activeCopies)) ?></span></h2>
+            <section class="card book-tabs" data-tab-set>
+                <div class="tabs" role="tablist" aria-label="Copies and history">
+                    <button type="button" role="tab" data-tab="copies" aria-controls="tab_copies">Copies <span class="count-pill"><?= e(count($activeCopies)) ?></span></button>
+                    <button type="button" role="tab" data-tab="history" aria-controls="tab_history">History <span class="count-pill"><?= e($useTotals['borrowed']) ?></span></button>
+                </div>
+                <div class="tab-panel" id="tab_copies" role="tabpanel">
+                <h2 class="unseen">Copies</h2>
                 <?php if (!$copies): ?>
                     <div class="empty"><span class="disc"><?= icon('tag') ?></span><p>No copies yet. Add them above.</p></div>
                 <?php else: ?>
@@ -161,11 +170,29 @@ require __DIR__ . '/../components/header.php';
                         </tbody>
                     </table>
                 <?php endif; ?>
+                </div>
+                <div class="tab-panel" id="tab_history" role="tabpanel">
+                    <div class="panel-head">
+                        <div>
+                            <h2>Borrowing history</h2>
+                            <p class="muted-small">Every loan of every copy, withdrawn ones too, kept by barcode because call numbers are reused. Open a loan for what happened, step by step.</p>
+                        </div>
+                    </div>
+                    <div class="stat-tiles five">
+                        <div><span class="tile-icon"><?= icon('history') ?></span><strong><?= e($useTotals['borrowed']) ?></strong><span>Times borrowed</span></div>
+                        <div><span class="tile-icon"><?= icon('book') ?></span><strong><?= e($useTotals['inside']) ?></strong><span>Read inside</span></div>
+                        <div class="<?= $useTotals['late'] > 0 ? 'is-warn' : '' ?>"><span class="tile-icon"><?= icon('clock') ?></span><strong><?= e($useTotals['late']) ?></strong><span>Came back late</span></div>
+                        <div class="<?= $useTotals['lost'] > 0 ? 'is-bad' : '' ?>"><span class="tile-icon"><?= icon('alert') ?></span><strong><?= e($useTotals['lost']) ?></strong><span>Lost or ruined</span></div>
+                        <div class="<?= $useTotals['penalties'] > 0 ? 'is-warn' : '' ?>"><span class="tile-icon"><?= icon('log') ?></span><strong><?= e($useTotals['penalties']) ?></strong><span>Penalties</span></div>
+                    </div>
+                    <?php loan_history_table($history, 'book'); ?>
+                </div>
             </section>
 
             <?php foreach ($copies as $copy): ?>
                 <?php require __DIR__ . '/../components/copy_box.php'; ?>
             <?php endforeach; ?>
+            <?php loan_history_boxes($history); ?>
 
             <form class="card danger-zone" method="post" data-api="<?= e(url('api/books.php')) ?>" data-confirm="Archive this book? It disappears from the catalog, and can be restored from the Archived tab." data-confirm-yes="Archive" data-confirm-danger>
                 <div>

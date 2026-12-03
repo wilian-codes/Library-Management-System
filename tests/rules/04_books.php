@@ -87,6 +87,21 @@ try {
     check('delete refused with copies', delete_book($me, $id) === ['' => 'Withdraw its copies first.']);
     check('delete', delete_book($me, $x1) === [] && find_book($x1) === null && $log()['action'] === 'DELETE' && delete_book($me, $x1) === BOOK_GONE);
     check('ISBN free after deletion', (function () use ($me, $id, $f, $pdo) { $pdo->exec("UPDATE dbo.libsys_books SET deleted_at=GETDATE() WHERE book_id=$id"); return save_book($me, null, $f, $y) === []; })());
+    echo "-- borrowing history of a book\n";
+    $loanOf = fn($rows, $id) => array_values(array_filter($rows, fn($r) => (int) $r['loan_id'] === (int) $id))[0] ?? null;
+    $mark = fn($call) => $one("SELECT l.loan_id FROM dbo.libsys_loans l JOIN dbo.libsys_book_copies c ON c.copy_id=l.copy_id JOIN dbo.libsys_borrow_sessions s ON s.session_id=l.session_id JOIN dbo.libsys_users u ON u.user_id=s.user_id WHERE u.email='mark.reyes@example.com' AND c.call_no='$call' AND l.status='RETURNED'");
+    $bookOf = fn($loan) => (int) $one("SELECT c.book_id FROM dbo.libsys_loans l JOIN dbo.libsys_book_copies c ON c.copy_id=l.copy_id WHERE l.loan_id=$loan");
+    $onTime = $mark('BAKE 1'); $late = $mark('BAKE 14');
+    $h = $loanOf(book_loan_history($bookOf($onTime)), $onTime); check('on-time loan of a late borrowing: no penalty shown', $h !== null && $h['penalties'] === [] && loan_result($h) === ['ok', 'On time'], json_encode($h));
+    $h = $loanOf(book_loan_history($bookOf($late)), $late); check('late loan: the borrowing\'s strike and suspension', $h !== null && array_column($h['penalties'], 'type') === ['STRIKE', 'SUSPENSION'] && loan_result($h) === ['bad', '2 days late'], json_encode($h));
+    $lost = (int) $one("SELECT TOP 1 l.loan_id FROM dbo.libsys_loans l JOIN dbo.libsys_penalties p ON p.loan_id=l.loan_id WHERE p.type='REPLACEMENT' AND l.status='LOST'");
+    $h = $loanOf(book_loan_history($bookOf($lost)), $lost); check('lost loan: its replacement too', $h !== null && in_array('REPLACEMENT', array_column($h['penalties'], 'type'), true) && loan_result($h) === ['bad', 'Lost'] && str_starts_with(loan_return_note($h), 'Marked lost'));
+    $c = (int) $one("SELECT copy_id FROM dbo.libsys_loans WHERE loan_id=$late"); $pdo->exec("UPDATE dbo.libsys_book_copies SET deleted_at=GETDATE(), withdraw_reason='test' WHERE copy_id=$c");
+    $h = $loanOf(book_loan_history($bookOf($late)), $late); check('a withdrawn copy keeps its history', $h !== null && $h['copy_withdrawn_at'] !== null);
+    $all = book_loan_history($bookOf($late)); check('only loans that went out, newest first', !array_filter($all, fn($r) => $r['borrowed_at'] === null) && (function ($d) { $s = $d; rsort($s); return $s === $d; })(array_column($all, 'borrowed_at')));
+    $t = book_use_totals($bookOf($late), $all); check('totals', $t['borrowed'] === count($all) && $t['late'] >= 1 && $t['penalties'] >= 2);
+    $none = (int) $one("SELECT TOP 1 b.book_id FROM dbo.libsys_books b WHERE NOT EXISTS (SELECT 1 FROM dbo.libsys_loans l JOIN dbo.libsys_book_copies c ON c.copy_id=l.copy_id WHERE c.book_id=b.book_id)");
+    check('a book never borrowed', book_loan_history($none) === [] && book_use_totals($none, [])['borrowed'] === 0);
     check('record_id', array_map('record_id', ['5', '0', '-1', '1e3', "1'", '99999999999', '2147483648', ['1'], null]) === [5, 0, 0, 0, 0, 0, 0, 0, 0]);
 } catch (Throwable $e) { check('no crash', false, $e->getMessage() . ' ' . basename($e->getFile()) . ':' . $e->getLine()); }
 finally { if ($pdo->inTransaction()) { $pdo->rollBack(); } }

@@ -23,6 +23,123 @@ function book_copies(int $bookId): array
     );
 }
 
+/**
+ * Every time a copy of this book went out, newest first, for staff (CLAUDE.md 9: borrowing history is for the member and staff only).
+ * Withdrawn copies are included: old records are traced by barcode, because call numbers are reused.
+ */
+function book_loan_history(int $bookId): array
+{
+    return loan_history('c.book_id = ?', [$bookId]);
+}
+
+/** Every book these members borrowed, newest first, as user id => rows (the Members page). */
+function member_loan_history(array $userIds): array
+{
+    if (!$userIds) {
+        return [];
+    }
+    $byUser = [];
+    foreach (loan_history('s.user_id IN (' . implode(',', array_fill(0, count($userIds), '?')) . ')', array_values($userIds)) as $row) {
+        $byUser[$row['user_id']][] = $row;
+    }
+
+    return $byUser;
+}
+
+/**
+ * Loans that went out, chosen by $where (on l = loans, c = copies, s = borrow_sessions), newest first.
+ * Each row gets 'penalties': the ones that came from that loan.
+ */
+function loan_history(string $where, array $params): array
+{
+    $from = 'dbo.libsys_loans AS l
+         JOIN dbo.libsys_book_copies AS c ON c.copy_id = l.copy_id
+         JOIN dbo.libsys_borrow_sessions AS s ON s.session_id = l.session_id';
+    $loans = rows_of(
+        "SELECT l.loan_id, l.copy_id, l.session_id, l.status, l.borrowed_at, l.returned_at, l.returned_via, l.return_condition, l.lost_at,
+                s.due_at, s.user_id, c.call_no, c.accession_no, c.deleted_at AS copy_withdrawn_at, b.book_id, b.title,
+                u.public_id AS member_public_id, u.first_name, u.last_name, u.deleted_at AS member_deleted_at, e.employee_no,
+                i.first_name AS issuer, i.last_name AS issuer_last, r.first_name AS receiver, r.last_name AS receiver_last,
+                CASE WHEN l.returned_at IS NOT NULL AND DATEDIFF(DAY, s.due_at, l.returned_at) > 0 THEN DATEDIFF(DAY, s.due_at, l.returned_at) ELSE 0 END AS late_days,
+                CASE WHEN l.status = 'BORROWED' AND s.due_at < GETDATE() THEN 1 ELSE 0 END AS is_overdue
+         FROM $from
+         JOIN dbo.libsys_books AS b ON b.book_id = c.book_id
+         JOIN dbo.libsys_users AS u ON u.user_id = s.user_id
+         LEFT JOIN dbo.libsys_employees AS e ON e.employee_id = u.employee_id
+         LEFT JOIN dbo.libsys_users AS i ON i.user_id = l.issued_by
+         LEFT JOIN dbo.libsys_users AS r ON r.user_id = l.received_by
+         WHERE ($where) AND l.borrowed_at IS NOT NULL
+         ORDER BY l.borrowed_at DESC, l.loan_id DESC",
+        $params
+    );
+
+    // A replacement (and what follows it) belongs to one loan. A suspension or strike belongs to the whole borrowing,
+    // so it is shown on a loan only when that loan was late or lost, the reason it was given.
+    $penalties = rows_of(
+        "SELECT p.penalty_id, p.loan_id, p.session_id, p.type, p.status, p.reason, p.starts_at, p.ends_at, p.resolved_at, p.resolution_note
+         FROM dbo.libsys_penalties AS p
+         WHERE p.loan_id IN (SELECT l.loan_id FROM $from WHERE $where)
+            OR (p.loan_id IS NULL AND p.type IN ('SUSPENSION', 'STRIKE') AND p.session_id IN (SELECT l.session_id FROM $from WHERE $where))
+         ORDER BY p.penalty_id",
+        [...$params, ...$params]
+    );
+    $grace = setting_int('grace_days');
+
+    foreach ($loans as &$loan) {
+        $counts = $loan['status'] === 'LOST' || (int) $loan['late_days'] > $grace;
+        $loan['penalties'] = array_values(array_filter($penalties, fn(array $penalty): bool =>
+            (int) $penalty['loan_id'] === (int) $loan['loan_id']
+            || ($penalty['loan_id'] === null && $counts && (int) $penalty['session_id'] === (int) $loan['session_id'])));
+    }
+    unset($loan);
+
+    return $loans;
+}
+
+/** Totals for the top of a book's history. */
+function book_use_totals(int $bookId, array $history): array
+{
+    return [
+        'borrowed' => count($history),
+        'inside' => count_of(
+            'SELECT COUNT(*) FROM dbo.libsys_in_library_uses AS u JOIN dbo.libsys_book_copies AS c ON c.copy_id = u.copy_id WHERE c.book_id = ?',
+            [$bookId]
+        ),
+        'late' => count(array_filter($history, fn(array $row): bool => (int) $row['late_days'] > 0 || (bool) $row['is_overdue'])),
+        'lost' => count(array_filter($history, fn(array $row): bool => $row['status'] === 'LOST' || $row['return_condition'] === 'UNUSABLE')),
+        'penalties' => count(array_unique(array_merge([], ...array_map(fn(array $row): array => array_column($row['penalties'], 'penalty_id'), $history)))),
+    ];
+}
+
+/** What happened to one loan, for staff: [badge class, short text]. */
+function loan_result(array $row): array
+{
+    $late = (int) $row['late_days'];
+
+    return match (true) {
+        $row['status'] === 'BORROWED' => $row['is_overdue'] ? ['bad', 'Out, overdue'] : ['wait', 'Out now'],
+        $row['status'] === 'LOST' => ['bad', 'Lost'],
+        $late > 0 => ['bad', $late . ($late === 1 ? ' day late' : ' days late')],
+        default => ['ok', 'On time'],
+    };
+}
+
+/** How the copy came back, in a few words. Empty while it is still out. */
+function loan_return_note(array $row): string
+{
+    if ($row['status'] === 'LOST') {
+        return 'Marked lost ' . format_date($row['lost_at']);
+    }
+    if ($row['returned_at'] === null) {
+        return '';
+    }
+
+    return implode(', ', array_filter([
+        $row['returned_via'] === 'FOUND' ? 'Found in the library' : 'At the desk',
+        match ($row['return_condition']) { 'DAMAGED' => 'damaged, sent for repair', 'UNUSABLE' => 'damaged beyond use', default => '' },
+    ]));
+}
+
 function find_copy(int $copyId, bool $lock = false): ?array
 {
     $hint = $lock ? 'WITH (UPDLOCK, HOLDLOCK)' : '';

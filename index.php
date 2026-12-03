@@ -5,6 +5,7 @@ require __DIR__ . '/services/bootstrap.php';
 require __DIR__ . '/services/catalog.php';
 require __DIR__ . '/services/dashboard.php';
 require __DIR__ . '/services/borrowing.php';
+require_once __DIR__ . '/services/qr.php';
 require __DIR__ . '/components/book_card.php';
 require __DIR__ . '/components/library_info.php';
 
@@ -20,6 +21,8 @@ $newest = newest_books();
 $categories = public_categories();
 $plans = public_plans();
 $limits = public_limits();
+$allBooks = all_public_books();
+$shelf = shelf_sample($allBooks, 18);
 
 // A logged-in reader sees the books they have out.
 $me = current_user() === null ? null : load_member('u.user_id', current_user()['user_id']);

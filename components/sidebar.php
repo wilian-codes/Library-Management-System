@@ -16,6 +16,7 @@ $navGroups = [
         'pages/requests.php' => ['Requests', 'cart', ['LIBRARIAN', 'SHELF_ASSISTANT']],
         'pages/reshelve.php' => ['Reshelve', 'back', ['LIBRARIAN', 'SHELF_ASSISTANT']],
         'pages/shelf_checks.php' => ['Shelf checks', 'check', ['LIBRARIAN', 'SHELF_ASSISTANT']],
+        'pages/reports.php' => ['Reports', 'chart', ['LIBRARIAN', 'SHELF_ASSISTANT']],
     ],
     'Members and money' => [
         'pages/members.php' => ['Members', 'users', ['LIBRARIAN']],
