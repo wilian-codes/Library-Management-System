@@ -7,6 +7,8 @@ require __DIR__ . '/../services/borrowing.php';
 require __DIR__ . '/../components/field.php';
 require __DIR__ . '/../services/catalog.php';
 require __DIR__ . '/../components/catalog_view.php';
+require __DIR__ . '/../services/requests.php';
+require __DIR__ . '/../components/request_cart.php';
 
 $user = require_login();
 $role = $user['role'];
@@ -32,7 +34,7 @@ $clock = $hasBooksOut ? due_clock(open_session($user['user_id'])) : null;
 $waitingCount = count(array_filter($books, fn($row) => $row['status'] !== 'BORROWED'));
 
 $title = 'Dashboard';
-$scripts = $isWorking ? [] : ['catalog.js'];
+$scripts = $isWorking ? [] : ['catalog.js', 'forms.js', 'cart.js'];
 require __DIR__ . '/../components/header.php';
 ?>
 <div class="layout">
@@ -79,7 +81,7 @@ require __DIR__ . '/../components/header.php';
                         <h2 id="browse_title">Find your next book</h2>
                     </div>
                 </div>
-                <?php catalog_view('pages/dashboard.php', query_text('search'), record_id($_GET['category'] ?? null)); ?>
+                <?php catalog_view('pages/dashboard.php', query_text('search'), record_id($_GET['category'] ?? null), cart_listed($me)); ?>
             </section>
         <?php else: ?>
             <section class="attention" aria-labelledby="attention_title">
@@ -175,4 +177,5 @@ require __DIR__ . '/../components/header.php';
         <?php endif; ?>
     </main>
 </div>
+<?php if (!$isWorking) { request_cart($me); } ?>
 <?php require __DIR__ . '/../components/footer.php'; ?>

@@ -4,8 +4,11 @@
 // category boxes still work: the server hides what doesn't match, and every book stays on one page.
 require_once __DIR__ . '/book_card.php';
 
-/** $page is the address the search form sends to, e.g. 'pages/catalog.php'. */
-function catalog_view(string $page, string $search, int $categoryId): void
+/**
+ * $page is the address the search form sends to, e.g. 'pages/catalog.php'.
+ * $listed: the books in the viewer's request cart, so each card gets an Add button (components/request_cart.php), or null for none.
+ */
+function catalog_view(string $page, string $search, int $categoryId, ?array $listed = null): void
 {
     $books = all_public_books();
     $shownIds = $search !== '' || $categoryId > 0 ? array_flip(matching_book_ids($search, $categoryId)) : null;
@@ -71,7 +74,7 @@ function catalog_view(string $page, string $search, int $categoryId): void
             </div>
             <ul class="catalog-grid" id="books">
                 <?php foreach ($books as $row): ?>
-                    <?php catalog_card($row, $shownIds === null || isset($shownIds[$row['book_id']])); ?>
+                    <?php catalog_card($row, $shownIds === null || isset($shownIds[$row['book_id']]), $listed); ?>
                 <?php endforeach; ?>
             </ul>
             <div class="empty" id="empty"<?= $shownCount > 0 ? ' hidden' : '' ?>>

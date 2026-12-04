@@ -1,11 +1,12 @@
 <?php
 // Public book page: what it is and where each copy is right now. No account needed.
-// A member adds it to their request list, then sends the list from My borrowing (pages/history.php).
+// A logged-in reader adds it to their request cart (components/request_cart.php), which sits beside the page.
 require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/catalog.php';
 require __DIR__ . '/../services/requests.php';
 require __DIR__ . '/../components/book_card.php';
 require __DIR__ . '/../components/field.php';
+require __DIR__ . '/../components/request_cart.php';
 
 $book = find_book(record_id($_GET['id'] ?? null));
 $copies = $book === null ? [] : public_copies($book['book_id']);
@@ -17,10 +18,9 @@ if (!$copies) {
 $authors = book_author_names($book['book_id']);
 $freeCount = count(array_filter(array_column($copies, 'available')));
 $me = current_user() === null ? null : load_member('u.user_id', current_user()['user_id']);
-$problems = $me === null || $isListed ? [] : request_problems($me, $book['book_id']);
 $waiting = $me === null ? [] : waiting_request($me['user_id']);   // a request already sent and not picked up
-$myList = $me === null ? [] : request_list();
-$isListed = in_array($book['book_id'], $myList, true);
+$isListed = $me !== null && in_array($book['book_id'], request_list(), true);
+$problems = $me === null || $isListed ? [] : request_problems($me, $book['book_id']);
 $related = more_in_category($book['category_id'], $book['book_id']);
 $facts = array_filter([
     'Category' => $book['category'],
@@ -33,7 +33,7 @@ $facts = array_filter([
 ], fn($fact) => $fact !== null);
 
 $title = $book['title'];
-$scripts = ['forms.js', 'landing.js'];
+$scripts = $me === null ? ['forms.js', 'landing.js'] : ['forms.js', 'landing.js', 'cart.js'];
 require __DIR__ . '/../components/header.php';
 ?>
 <?php if ($topIsStaff): ?>
@@ -73,24 +73,9 @@ require __DIR__ . '/../components/header.php';
                         <p><strong>You have a request waiting.</strong> <?= e(count($waiting) === 1 ? '1 book' : count($waiting) . ' books') ?>. Pick it up, or cancel it to make a new one.</p>
                     </div>
                     <a class="button light" href="<?= e(url('pages/history.php?view=requests')) ?>#loans"><?= icon('cart') ?>See my request</a>
-                <?php elseif ($isListed): ?>
-                    <a class="button" href="<?= e(url('pages/history.php')) ?>#request"><?= icon('cart') ?>In your request: send it</a>
-                    <form method="post" data-api="<?= e(url('api/requests.php')) ?>">
-                        <?= csrf_field() ?>
-                        <input type="hidden" name="action" value="remove">
-                        <input type="hidden" name="from" value="book">
-                        <input type="hidden" name="book" value="<?= e($book['book_id']) ?>">
-                        <button class="button light" type="submit"><?= icon('close') ?>Take it out</button>
-                    </form>
-                    <p class="hint">Add more books from their pages, then send them together. <?= e(count($myList)) ?> of <?= e($me['max_books']) ?> picked.</p>
-                <?php elseif (!$problems): ?>
-                    <form method="post" data-api="<?= e(url('api/requests.php')) ?>">
-                        <?= csrf_field() ?>
-                        <input type="hidden" name="action" value="add">
-                        <input type="hidden" name="book" value="<?= e($book['book_id']) ?>">
-                        <button type="submit" class="button"><?= icon('cart') ?>Add to my request</button>
-                    </form>
-                    <p class="hint"><?= $myList ? e(count($myList) . ' already in your request. ') : '' ?>Pick up to <?= e($me['max_books']) ?> books, then send them as one request. Or take it from the shelf and bring it to the desk.</p>
+                <?php elseif ($isListed || !$problems): ?>
+                    <?php request_toggle((int) $book['book_id'], $isListed, 'big', $book['title']); ?>
+                    <p class="hint">It goes in My request, beside the books. Pick up to <?= e($me['max_books']) ?> books, then send them together. Or take it from the shelf and bring it to the desk.</p>
                 <?php else: ?>
                     <div class="note-box">
                         <?= icon('alert') ?>
@@ -151,4 +136,5 @@ require __DIR__ . '/../components/header.php';
 <?php if ($topIsStaff): ?>
 </div>
 <?php endif; ?>
+<?php if ($me !== null) { request_cart($me); } ?>
 <?php require __DIR__ . '/../components/footer.php'; ?>

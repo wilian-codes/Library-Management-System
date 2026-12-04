@@ -54,9 +54,9 @@ function book_grid(array $rows): void
 
 /**
  * One book of the one-page catalog. The data- values are what catalog.js filters and sorts by.
- * $isShown: whether it matches the search the page was opened with.
+ * $isShown: whether it matches the search the page was opened with. $listed: see catalog_view().
  */
-function catalog_card(array $row, bool $isShown): void
+function catalog_card(array $row, bool $isShown, ?array $listed = null): void
 {
     $words = mb_strtolower(implode(' ', [$row['title'], $row['authors'] ?? '', $row['code'], $row['call_nos'] ?? '', $row['isbn'] ?? '']));
     ?>
@@ -71,6 +71,9 @@ function catalog_card(array $row, bool $isShown): void
                 <?= availability_badge($row['available']) ?>
             </span>
         </a>
+        <?php if ($listed !== null && ($row['available'] > 0 || in_array((int) $row['book_id'], $listed, true))): ?>
+            <?php request_toggle((int) $row['book_id'], in_array((int) $row['book_id'], $listed, true), 'card', $row['title']); ?>
+        <?php endif; ?>
     </li>
     <?php
 }

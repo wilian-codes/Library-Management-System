@@ -83,6 +83,29 @@ function request_problems(array $member, int $bookId): array
     return $free > 0 ? $problems : [...$problems, 'No copy is available right now.'];
 }
 
+/**
+ * What the request cart shows (components/request_cart.php): the request already waiting, or the books picked and
+ * why they can't be sent yet, with the numbers around it. One function, so the pages and the API show the same.
+ */
+function request_cart_state(array $member): array
+{
+    $waiting = waiting_request($member['user_id']);
+    $books = $waiting ? [] : request_list_books(request_list());
+    $out = count(array_filter(counted_loans($member['user_id']), fn(array $loan): bool => $loan['status'] === 'BORROWED'));
+
+    return [
+        'waiting' => $waiting,
+        'books' => $books,
+        'listed' => array_map('intval', array_column($books, 'book_id')),
+        'problems' => $books ? request_problems_for($member, array_column($books, 'book_id')) : [],
+        'out' => $out,
+        'max' => (int) $member['max_books'],
+        'loan_days' => (int) $member['loan_days'],
+        'room' => max(0, (int) $member['max_books'] - $out - count($books)),
+        'due_at' => open_session($member['user_id'])['due_at'] ?? null,
+    ];
+}
+
 /** Puts a book in the request list. Returns an error or null. */
 function add_to_request_list(int $userId, int $bookId): ?string
 {
