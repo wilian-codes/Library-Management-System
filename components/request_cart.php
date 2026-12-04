@@ -17,8 +17,11 @@ function request_cart(array $member): void
 {
     $state = request_cart_state($member);
     $count = $state['waiting'] ? count($state['waiting']) : count($state['books']);
+    // A member who hid the cart gets the button from the start, so it never slides away on the next page (cart.js
+    // sets the cookie). "auto" is open on wide screens and hidden on smaller ones.
+    $start = ($_COOKIE['libsys_cart'] ?? '') === 'closed' ? 'false' : 'auto';
     ?>
-    <aside class="cart" id="request_cart" data-open="auto" aria-labelledby="cart_title">
+    <aside class="cart" id="request_cart" data-open="<?= $start ?>" aria-labelledby="cart_title">
         <div class="cart-backdrop" data-cart-close></div>
         <div class="cart-panel" id="cart_panel" role="region" aria-labelledby="cart_title">
             <div class="cart-head">

@@ -28,6 +28,12 @@ window.receiptView = function receiptView(receipt) {
 
     const head = make('header', '', 'receipt-head');
     head.append(make('strong', receipt.library ?? 'Library'), make('span', receipt.title, 'receipt-kind'));
+    if (receipt.items) {
+        // The receipt number and time under the title, like a till slip
+        const reference = make('span', '', 'receipt-ref');
+        reference.append(make('span', receipt.number), make('span', receipt.at));
+        head.append(reference);
+    }
     slip.append(head);
 
     if (!receipt.items) {
@@ -43,8 +49,6 @@ window.receiptView = function receiptView(receipt) {
     }
 
     slip.append(pairs([
-        ['Receipt no.', receipt.number],
-        ['Date', receipt.at],
         ['Member', receipt.name],
         ['Card no.', receipt.card],
         ['Type', receipt.type],

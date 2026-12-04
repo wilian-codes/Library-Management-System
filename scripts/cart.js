@@ -8,20 +8,20 @@ if (cart) {
     const openButton = document.getElementById('cart_open');
     const body = document.getElementById('cart_body');
     const wide = window.matchMedia('(min-width: 80rem)');
-    const remembered = 'libsys.cart';
+    // The server reads this cookie (components/request_cart.php), so a hidden cart starts as the button on every page.
+    const isHidden = () => document.cookie.split('; ').includes('libsys_cart=closed');
 
     /** On wide screens the cart sits beside the page; on smaller ones it lies over the page. */
     const setOpen = (isOpen, remember = true) => {
         cart.dataset.open = isOpen ? 'true' : 'false';
         openButton.setAttribute('aria-expanded', String(isOpen));
-        document.body.classList.toggle('cart-docked', isOpen && wide.matches);
         if (remember && wide.matches) {
-            localStorage.setItem(remembered, isOpen ? 'open' : 'closed');
+            document.cookie = `libsys_cart=${isOpen ? 'open' : 'closed'}; path=/; max-age=31536000; SameSite=Lax`;
         }
     };
 
     // Wide: open unless it was hidden before. Smaller: always start hidden, so it never covers the page.
-    const start = () => setOpen(wide.matches && localStorage.getItem(remembered) !== 'closed', false);
+    const start = () => setOpen(wide.matches && !isHidden(), false);
     start();
     wide.addEventListener('change', start);
     document.body.classList.add('has-cart');
@@ -76,7 +76,8 @@ if (cart) {
         button.disabled = true;
 
         try {
-            const response = await fetch(form.action, { method: 'POST', body: data });
+            // getAttribute: the form has a field named "action", so form.action would be that field, not the address.
+            const response = await fetch(form.getAttribute('action'), { method: 'POST', body: data });
             const answer = await response.json();
             if (answer.html === undefined) {
                 window.toast?.(answer.error ?? 'Something went wrong. Please try again.', 'bad');
