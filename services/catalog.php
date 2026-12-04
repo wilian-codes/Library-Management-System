@@ -140,7 +140,8 @@ function shelf_sample(array $books, int $count): array
     usort($picked, fn(array $one, array $two): int => [$one['code'], $one['title']] <=> [$two['code'], $two['title']]);
 
     return array_map(fn(array $book): array => $book + [
-        'spine_height' => 'spine-h' . (crc32($book['title']) % 4 + 1),
+        // "& 3" keeps 1 to 4 on every server: crc32() can be negative where PHP is 32-bit, and a negative % gives 0 or less
+        'spine_height' => 'spine-h' . ((crc32($book['title']) & 3) + 1),
         'spine_width' => 'spine-w' . ($book['book_id'] % 3 + 1),
     ], $picked);
 }

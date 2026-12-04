@@ -1,6 +1,20 @@
 # Never list a folder's files
 Options -Indexes
 
+# Opening the main folder (http://server/<folder>/) loads the home page, on any server
+DirectoryIndex index.php
+
+# Opening a folder that has no index.php of its own (pages/, scripts/, assets/...) goes to the home page.
+# The last condition finds the main folder's address (%1), so this works in any folder name on any server.
+# Folders that are closed to the browser (services/, connection/...) still answer 403 Forbidden.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteCond %{REQUEST_FILENAME}/index.php !-f
+    RewriteCond %{REQUEST_URI}::$1 ^(.*?/)(.*)::\2$
+    RewriteRule ^(.*)$ %1 [R=302,L]
+</IfModule>
+
 # Planning files, SQL scripts and logs are not for the browser
 <FilesMatch "(?i)\.(md|sql|log|lock)$">
     Require all denied

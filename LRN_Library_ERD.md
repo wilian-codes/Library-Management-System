@@ -1,6 +1,8 @@
 # LRN Library Management System: database ERD
 
-Microsoft SQL Server, 25 tables in six modules, drawn as four sheets. Updated Nov 29, 2026 for the final plan: one open borrowing per member, requests that reserve a copy, call numbers, the employee list, PayMongo test payments and floor work. Updated Dec 1, 2026: privacy consent columns, staff borrowing, and penalty rules for missed pickups, replacements and Lost books. Updated again Dec 1, 2026 after the gap review: `libsys_` prefix, copy `place`, shelf ranges, safer indexes and new columns. Draft, open to feedback.
+Microsoft SQL Server, 25 tables in six modules: one overview, then four sheets with the columns. Updated Nov 29, 2026 for the final plan: one open borrowing per member, requests that reserve a copy, call numbers, the employee list, PayMongo test payments and floor work. Updated Dec 1, 2026: privacy consent columns, staff borrowing, and penalty rules for missed pickups, replacements and Lost books. Updated again Dec 1, 2026 after the gap review: `libsys_` prefix, copy `place`, shelf ranges, safer indexes and new columns.
+
+**Updated Dec 4, 2026, checked against the live database** (scripts `001` to `005`): the overview sheet, the category `color` column, 42 settings, Lost books give a strike and a replacement but no suspension, one request waiting at a time, and the CHECK rules the database enforces.
 
 The diagrams are Mermaid, so GitHub draws them. In VS Code, use a Mermaid preview extension. **PK** = primary key, **FK** = foreign key, **UK** = unique.
 
@@ -11,6 +13,52 @@ Every `*_by` column (issued_by, received_by, recorded_by, voided_by, resolved_by
 ## Table naming (shared database)
 
 The tables live in one shared OJT training database, next to other interns' systems. Every table is named `<system>_<table>`, so ours all start with `libsys_`. Named constraints and indexes use the prefix too (`PK_libsys_users`, `UX_libsys_loans_active_copy`). Columns are not prefixed. Our scripts only touch `libsys_` tables. Other company databases are not used: `libsys_employees` is a mock list.
+
+## The diagram
+
+All 25 tables on one page, with every column, its type and its keys, drawn from the live database on Dec 4, 2026. Tables stand in columns from accounts on the left to the catalog and floor work on the right, coloured by module. Each line runs from the key row to the foreign key row. [PNG](docs/erd/lrn_library_erd.png) for slides and printing, [SVG](docs/erd/lrn_library_erd.svg) to zoom without blur.
+
+![The LRN Library database: all 25 tables](docs/erd/lrn_library_erd.png)
+
+The Mermaid sheets below show the same tables in parts, with notes, and GitHub draws them too.
+
+## Overview: all 25 tables
+
+Every table and every foreign key except the `*_by` staff columns, without the columns. The four sheets below show the columns of each part.
+
+```mermaid
+erDiagram
+    libsys_roles ||--o{ libsys_users : "gives a role to"
+    libsys_member_types ||--o{ libsys_users : "sets limits for"
+    libsys_departments ||--o{ libsys_employees : has
+    libsys_employees |o--o| libsys_users : "links to"
+    libsys_users ||--o{ libsys_user_tokens : has
+    libsys_users ||--o{ libsys_notifications : receives
+    libsys_users ||--o{ libsys_memberships : buys
+    libsys_membership_plans ||--o{ libsys_memberships : "is the plan of"
+    libsys_users ||--o{ libsys_transactions : pays
+    libsys_memberships |o--o{ libsys_transactions : "is paid by"
+    libsys_loans |o--o{ libsys_transactions : "lost book paid by"
+    libsys_users ||--o{ libsys_borrow_sessions : opens
+    libsys_borrow_sessions ||--o{ libsys_loans : contains
+    libsys_book_copies ||--o{ libsys_loans : "is lent in"
+    libsys_users ||--o{ libsys_penalties : gets
+    libsys_borrow_sessions |o--o{ libsys_penalties : causes
+    libsys_loans |o--o{ libsys_penalties : causes
+    libsys_categories ||--o{ libsys_books : groups
+    libsys_categories ||--o{ libsys_shelves : "is shelved on"
+    libsys_books ||--o{ libsys_book_authors : "written by"
+    libsys_authors ||--o{ libsys_book_authors : writes
+    libsys_books ||--o{ libsys_book_copies : has
+    libsys_locations ||--o{ libsys_shelves : has
+    libsys_shelves ||--o{ libsys_book_copies : holds
+    libsys_shelves ||--o{ libsys_shelf_checks : "is checked in"
+    libsys_shelf_checks ||--o{ libsys_shelf_check_items : finds
+    libsys_book_copies ||--o{ libsys_shelf_check_items : "is a problem in"
+    libsys_book_copies ||--o{ libsys_in_library_uses : "is read in"
+    libsys_users |o--o{ libsys_audit_logs : does
+    libsys_users |o--o{ libsys_settings : changes
+```
 
 ## Sheet 1: Accounts and Payments
 
@@ -224,9 +272,10 @@ erDiagram
 
     libsys_categories {
         INT category_id PK
-        NVARCHAR code UK
+        NVARCHAR code UK "3 to 5 capital letters"
         NVARCHAR name
         NVARCHAR description
+        NVARCHAR color "one of 12, or none"
     }
     libsys_authors {
         INT author_id PK
@@ -311,7 +360,7 @@ erDiagram
 
 ## Sheet 4: System
 
-`libsys_audit_logs.user_id` is empty for failed logins with an unknown email and for the nightly job, and logs are read-only in the app. `libsys_settings` holds 40 settings, such as pickup_days and strike_limit, plus last_job_run_at for the nightly job. Each row has its label, type and limits, so the Settings page is built from the table and the database refuses wrong values. Limits that differ per member type (books, loan days, renewals, renewal days) are in `libsys_member_types`.
+`libsys_audit_logs.user_id` is empty for failed logins with an unknown email and for the nightly job, and logs are read-only in the app. `libsys_settings` holds 42 rows: settings such as pickup_days and strike_limit, plus last_job_run_at for the nightly job (not editable). Each row has its label, type and limits, so the Settings page is built from the table and the database refuses wrong values. Limits that differ per member type (books, loan days, renewals, renewal days) are in `libsys_member_types`.
 
 ```mermaid
 erDiagram
@@ -357,6 +406,8 @@ erDiagram
 
 The system picks a specific available copy in one transaction, so `libsys_loans.copy_id` is never empty. The member's row is locked first, then the copy, and a unique index allows one active loan per copy. There is no waitlist table.
 
+A request is the books a member sent together from the request cart: their loans share one `requested_at`. A member has **one request waiting at a time** (any loan REQUESTED or ON_HOLD). The cart itself lives in the login session, not in a table.
+
 ### Status and place are two columns
 
 `status` says what is happening to a copy, `place` says where it is. A requested book can be on its shelf, on the Just returned shelf or still on the hold shelf, and staff always know which. The old TO_RESHELVE status is now AVAILABLE + JUST_RETURNED.
@@ -401,7 +452,7 @@ Suspensions, strikes, request pauses, replacements and referrals are rows in `li
 - Strikes are a count of **ACTIVE** STRIKE rows in the last 180 days, so waived ones never count. The 3rd creates the 90-day suspension and resolves those strikes, so counting starts over.
 - Missed pickups are counted per pickup, as distinct `(user_id, pickup_by)` pairs among EXPIRED loans after the latest request pause, so missing 3 books at once is one miss.
 - An active REPLACEMENT or HR_REFERRAL blocks borrowing, requests and adding books. A REPLACEMENT stays ACTIVE, even after the membership is cancelled, until the book is replaced, paid for, found, or waived. Until then the outsider can't buy a new membership.
-- A LOST loan counts as 30 days late (`lost_counts_as_days`). `grace_days` (0) can forgive small delays. A book returned with unusable damage is RETURNED, so it is late only if it really was.
+- A borrowing returned late gives one SUSPENSION (as many days as its latest book, at most 30) and one STRIKE. A LOST loan gives one STRIKE and a REPLACEMENT, but no suspension (`lost_counts_as_days` is 0 since script `005`). `grace_days` (0) can forgive small delays. A book returned with unusable damage is RETURNED, so it is late only if it really was.
 
 ### Two kinds of IDs
 
@@ -432,7 +483,21 @@ Primary keys are `INT IDENTITY` (`BIGINT` for audit logs). Users, borrowings, lo
 | `libsys_book_copies(call_no) WHERE deleted_at IS NULL` | Call numbers are unique, and a withdrawn copy's number can be reused |
 | `libsys_notifications(dedupe_key) WHERE dedupe_key IS NOT NULL` | The same reminder is never sent twice |
 
-A CHECK constraint on `libsys_book_copies` allows only the status and place pairs listed above.
+| CHECK constraint | Rule |
+| --- | --- |
+| `CK_libsys_book_copies_status_place` | Only the status and place pairs listed above |
+| `CK_libsys_categories_code` | A code is 3 to 5 capital letters |
+| `CK_libsys_categories_color` | A colour is one of SLATE, BROWN, VIOLET, BLUE, SKY, TEAL, GREEN, LIME, AMBER, ORANGE, RED, ROSE (or none) |
+| `CK_libsys_borrow_sessions_closed` | A CLOSED borrowing has `closed_at`, an OPEN one doesn't |
+| `CK_libsys_loans_dates` | Borrowed, returned and lost loans have their dates |
+| `CK_libsys_memberships_dates` | ACTIVE and EXPIRED memberships have both dates, and the end is after the start |
+| `CK_libsys_penalties_waived` | A waived penalty has who, when and why, and nobody waives their own |
+| `CK_libsys_transactions_target` | A LOST_BOOK payment points to a loan, a membership payment to a membership |
+| `CK_libsys_transactions_cash` | A cash payment names the staff member who took it, never the payer |
+| `CK_libsys_transactions_paid` | PAID and VOIDED payments have `paid_at` |
+| `CK_libsys_transactions_void` | Only cash is voided, with a reason, by someone other than the one who recorded it or the payer |
+| `CK_libsys_shelf_checks_finished` | A DONE shelf check has `finished_at` |
+| `CK_libsys_settings_*` | Numbers stay between `min_value` and `max_value`, BOOL is 0 or 1, EMAIL looks like an email, and only DATETIME may be empty |
 
 ## Status values
 
