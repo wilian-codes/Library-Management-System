@@ -118,7 +118,7 @@ function penalties_of(array $userIds): array
 
     $marks = implode(',', array_fill(0, count($userIds), '?'));
     $rows = rows_of(
-        "SELECT p.penalty_id, p.user_id, p.type, p.status, p.reason, p.starts_at, p.ends_at, p.resolution_note, p.created_at, b.title, c.call_no,
+        "SELECT p.penalty_id, p.user_id, p.type, p.status, p.reason, p.starts_at, p.ends_at, p.resolution_note, p.created_at, p.session_id, l.status AS loan_status, b.title, c.call_no,
                 CASE WHEN p.status = 'ACTIVE' AND (p.type NOT IN ('SUSPENSION','REQUEST_PAUSE') OR p.ends_at > GETDATE())
                           AND (p.type <> 'STRIKE' OR p.created_at >= DATEADD(DAY, -CAST(? AS INT), GETDATE())) THEN 1 ELSE 0 END AS is_running
          FROM dbo.libsys_penalties AS p
@@ -228,4 +228,82 @@ function penalty_until(array $penalty): string
         $penalty['ends_at'] !== null => 'Until ' . format_date($penalty['ends_at']),
         default => 'Until it is settled',
     };
+}
+
+/** What a kind of penalty does, in plain words, with the policy numbers from the settings. */
+function penalty_meaning(string $type): string
+{
+    $strikeLimit = setting_int('strike_limit');
+
+    return match ($type) {
+        'SUSPENSION' => "Can't borrow, request or add books until it ends. Renewing books already out still works.",
+        'STRIKE' => 'A mark for a borrowing that came back late, or with a Lost book. It counts for ' . setting_int('strike_window_days') . " days and doesn't stop borrowing by itself. $strikeLimit strikes become a " . setting_int('strike_suspension_days') . '-day suspension.',
+        'REQUEST_PAUSE' => "Can't request books online until it ends, after " . setting_int('missed_pickup_limit') . ' missed pickups. Borrowing at the desk still works.',
+        'REPLACEMENT' => 'Must bring the same book, or a newer edition, by the deadline' . (setting('allow_lost_book_payment') === '1' ? ' (outsiders may pay the listed price instead)' : '') . '. Blocks borrowing until it is settled at the Desk.',
+        'HR_REFERRAL' => 'The book was not replaced in time, so HR was told. It closes when the replacement is settled.',
+        'MEMBERSHIP_CANCELLED' => 'The book was not replaced in time, so the membership was cancelled. A new one can be bought once the replacement is settled.',
+        default => '',
+    };
+}
+
+/**
+ * A member's penalties grouped by what caused them, so one event reads as one story: a Lost book's replacement and
+ * strike, or a late borrowing's suspension and strike. Penalties of one borrowing belong together; one without a
+ * borrowing (a request pause) stands alone. Each case: title, when, a plain explanation, is_running and its penalties.
+ * Cases with something running come first, then the newest.
+ */
+function penalty_cases(array $penalties): array
+{
+    $groups = [];
+    foreach ($penalties as $penalty) {
+        $groups[$penalty['session_id'] === null ? 'p' . $penalty['penalty_id'] : 's' . $penalty['session_id']][] = $penalty;
+    }
+
+    $order = array_flip(['REPLACEMENT', 'HR_REFERRAL', 'MEMBERSHIP_CANCELLED', 'SUSPENSION', 'STRIKE', 'REQUEST_PAUSE']);
+    $cases = [];
+    foreach ($groups as $group) {
+        usort($group, fn(array $a, array $b): int => $order[$a['type']] <=> $order[$b['type']]);
+        $types = array_column($group, 'type');
+        $books = array_values(array_filter($group, fn(array $penalty): bool => $penalty['type'] === 'REPLACEMENT' && $penalty['call_no'] !== null));
+        $lost = array_values(array_filter($books, fn(array $penalty): bool => $penalty['loan_status'] === 'LOST'));
+        $names = implode(' and ', array_column($books, 'call_no'));
+        $strikeLimit = setting_int('strike_limit');
+        $lateReason = array_values(array_filter(array_column(array_filter($group, fn(array $penalty): bool => $penalty['type'] === 'SUSPENSION'), 'reason'), fn(string $reason): bool => str_starts_with($reason, 'Returned ')))[0] ?? null;
+
+        [$title, $story] = match (true) {
+            in_array('REQUEST_PAUSE', $types, true) => ['Missed pickups', setting_int('missed_pickup_limit') . ' requests were not picked up in time, so online requests are paused. Borrowing at the desk still works.'],
+            $lost !== [] => [$names . (count($books) === 1 ? ' was lost' : ' were lost'), 'Not returned ' . setting_int('lost_after_overdue_days') . ' days after the due date, so it counts as Lost. They replace the book, and the strike records that the borrowing went wrong.'],
+            $books !== [] => [$names . ' came back unusable', 'Damaged beyond repair, so they replace the book.' . (in_array('STRIKE', $types, true) ? ' It was also late, which gave the suspension and the strike.' : '')],
+            default => ['Borrowing ' . lcfirst($lateReason ?? 'Returned late'), 'A suspension as long as the delay (at most ' . setting_int('max_suspension_days') . " days), and a strike. $strikeLimit strikes in " . setting_int('strike_window_days') . ' days give a ' . setting_int('strike_suspension_days') . '-day suspension.'],
+        };
+        $lateSuspension = array_filter($group, fn(array $penalty): bool => $penalty['type'] === 'SUSPENSION' && !str_contains($penalty['reason'], 'strikes'));
+        if ($lost !== [] && $lateSuspension) {
+            $story .= ' The suspension is for the days late: ' . lcfirst(array_values($lateSuspension)[0]['reason']) . '.';
+        }
+        if (count(array_filter($group, fn(array $penalty): bool => $penalty['type'] === 'SUSPENSION' && str_contains($penalty['reason'], 'strikes'))) > 0) {
+            $story .= " This was strike $strikeLimit, so the suspension is " . setting_int('strike_suspension_days') . ' days.';
+        }
+        if (array_intersect(['HR_REFERRAL', 'MEMBERSHIP_CANCELLED'], $types)) {
+            $story .= ' It was not replaced in time, so ' . (in_array('HR_REFERRAL', $types, true) ? 'HR was told.' : 'the membership was cancelled.');
+        }
+
+        $cases[] = [
+            'title' => $title,
+            'book' => count($books) === 1 ? $books[0]['title'] : null,
+            'when' => min(array_map(fn(array $penalty): string => $penalty['starts_at'] ?? $penalty['created_at'], $group)),
+            'story' => $story,
+            'is_running' => in_array(1, array_map('intval', array_column($group, 'is_running')), true),
+            'penalties' => $group,
+        ];
+    }
+
+    usort($cases, fn(array $a, array $b): int => [$b['is_running'], $b['when']] <=> [$a['is_running'], $a['when']]);
+
+    return $cases;
+}
+
+/** A penalty's state, as [text, badge colour]: running, or how it ended. */
+function penalty_state(array $penalty): array
+{
+    return $penalty['is_running'] ? ['Running', 'bad'] : penalty_ending($penalty);
 }

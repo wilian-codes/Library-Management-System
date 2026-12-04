@@ -65,11 +65,15 @@ function strike_count(int $userId): int
     );
 }
 
-/** Late penalties of a borrowing that closes now: one suspension for its latest book, and one strike. */
+/**
+ * Late penalties of a borrowing that closes now: one strike if any book was late or Lost, and a suspension as long as
+ * its latest book was late. A Lost book counts as `lost_counts_as_days` late (0 by default: its replacement already
+ * stops borrowing, so it gives no suspension of its own).
+ */
 function settle_late(int $sessionId, int $userId): array
 {
     $worst = 0;
-    $isLate = $isLost = false;
+    $isLate = $isLost = $worstIsLost = false;
 
     foreach (rows_of(
         "SELECT l.status, l.returned_at, s.due_at FROM dbo.libsys_loans AS l
@@ -87,7 +91,9 @@ function settle_late(int $sessionId, int $userId): array
             }
             $isLate = true;
         }
-        $worst = max($worst, $days);
+        if ($days > $worst || ($days === $worst && $loan['status'] === 'LOST')) {
+            [$worst, $worstIsLost] = [$days, $loan['status'] === 'LOST'];
+        }
     }
 
     if (!$isLate) {
@@ -95,9 +101,9 @@ function settle_late(int $sessionId, int $userId): array
     }
 
     $days = min($worst, setting_int('max_suspension_days'));
-    $reason = $isLost ? "A Lost book counts as $worst days late" : 'Returned ' . $worst . ($worst === 1 ? ' day' : ' days') . ' late';
+    $reason = $worstIsLost ? "A Lost book counts as $worst days late" : 'Returned ' . $worst . ($worst === 1 ? ' day' : ' days') . ' late';
     $limit = setting_int('strike_limit');
-    $messages = [add_penalty($userId, 'STRIKE', 'Borrowing returned late (' . (strike_count($userId) + 1) . " of $limit)", null, $sessionId)];
+    $messages = [add_penalty($userId, 'STRIKE', ($isLost ? 'A borrowed book became Lost (' : 'Borrowing returned late (') . (strike_count($userId) + 1) . " of $limit)", null, $sessionId)];
 
     if (strike_count($userId) >= $limit) {
         // Counting starts over after the penalty.

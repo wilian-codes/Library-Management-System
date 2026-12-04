@@ -62,7 +62,7 @@ require __DIR__ . '/../components/header.php';
         <?php if (!$isWorking): ?>
             <section class="numbers" aria-label="My account">
                 <a class="card" href="<?= e(url('pages/history.php')) ?>"><span class="disc"><?= icon('book') ?></span><span><strong><?= e(count($books) - $waitingCount) ?> of <?= e($me['max_books']) ?></strong>Books out</span></a>
-                <a class="card" href="<?= e(url('pages/history.php')) ?>"><span class="disc"><?= icon('cart') ?></span><span><strong><?= e($waitingCount) ?></strong>Requests waiting</span></a>
+                <a class="card" href="<?= e(url('pages/history.php?view=requests')) ?>#loans"><span class="disc"><?= icon('cart') ?></span><span><strong><?= e($waitingCount) ?></strong>Books requested</span></a>
                 <a class="card<?= ($clock['left'] ?? 99) <= 2 ? ' warn' : '' ?>" href="<?= e(url('pages/history.php')) ?>"><span class="disc"><?= icon('clock') ?></span><span><strong><?= e($clock === null ? 'None' : $clock['text']) ?></strong>Due</span></a>
                 <?php if ($user['needs_membership']): ?>
                     <?php $end = my_membership_end($user['user_id']); ?>

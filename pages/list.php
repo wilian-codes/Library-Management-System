@@ -29,13 +29,16 @@ $space = function (array $row): string {
         . '<span>' . e("{$row['copies']} of $size numbers used") . ($row['copies'] >= $size ? ', full' : ($isFull ? ', almost full' : '')) . '</span></div>';
 };
 
+/** The same text, read loosely: "ITSO 1-20" and "ITSO 1–20" are one name, so it isn't shown twice. */
+$sameName = fn(?string $a, ?string $b): bool => ($loose = fn($text) => strtolower(preg_replace(['/\s*[-–—]\s*/u', '/\s+/u'], ['–', ' '], trim((string) $text))))($a) === $loose($b);
+
 /** Shows one value of a row: money, a colour, a shelf sign, how full a shelf is, or plain text. */
-$cell = function (array $row, string $column) use ($space): string {
+$cell = function (array $row, string $column) use ($space, $sameName): string {
     return match ($column) {
         'price' => e(format_money($row['price'])),
         'color' => color_dot($row['color']) . ' ' . e($row['color'] === null ? 'None' : label_of($row['color'])),
         'sign' => '<span class="shelf-sign">' . color_dot($row['color']) . '<span class="call">' . e($row['sign']) . '</span></span>'
-            . ($row['name'] !== $row['sign'] ? '<small class="cell-sub">' . e($row['name']) . '</small>' : ''),
+            . (!$sameName($row['name'], $row['sign']) ?'<small class="cell-sub">' . e($row['name']) . '</small>' : ''),
         'code' => isset($row['sign']) ? '<span class="badge">' . e($row['code']) . '</span>' : e($row['code']),
         'copies' => isset($row['sign']) ? $space($row) : e((string) $row['copies']),
         default => e((string) $row[$column]),
@@ -164,7 +167,7 @@ require __DIR__ . '/../components/header.php';
                     <h3>Its shelves</h3>
                     <ul class="lines">
                         <?php foreach (category_shelves($id) as $shelf): ?>
-                            <li><span class="call"><?= e($shelf['sign']) ?></span><span><?= e($shelf['name']) ?></span><span class="badge"><?= e($shelf['code']) ?></span></li>
+                            <li><span class="call"><?= e($shelf['sign']) ?></span><span><?= $sameName($shelf['name'], $shelf['sign']) ? '' : e($shelf['name']) ?></span><span class="badge"><?= e($shelf['code']) ?></span></li>
                         <?php endforeach; ?>
                     </ul>
                 <?php endif; ?>

@@ -38,7 +38,10 @@ require __DIR__ . '/../components/header.php';
                 <div class="library-card-name">
                     <strong><?= e("{$me['first_name']} {$me['last_name']}") ?></strong>
                     <span><?= e(label_of($me['member_type'])) ?><?= $me['employee_no'] !== null ? e(" · {$me['employee_no']}") : '' ?></span>
-                    <span class="card-no">Card no. <?= e($cardNo) ?></span>
+                </div>
+                <div class="card-number-row">
+                    <span><small>Card number</small><strong class="card-no"><?= e($cardNo) ?></strong></span>
+                    <button type="button" class="small-button" data-copy="<?= e($cardNo) ?>" data-copy-name="Card number"><?= icon('copy') ?><span data-copy-label>Copy</span></button>
                 </div>
                 <dl class="library-card-facts">
                     <div><dt>Member since</dt><dd><?= e(date('M Y', strtotime($since))) ?></dd></div>

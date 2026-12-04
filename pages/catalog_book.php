@@ -1,10 +1,11 @@
 <?php
 // Public book page: what it is and where each copy is right now. No account needed.
-// A member requests it in a box on the page, which shows what happens next before anything is saved.
+// A member adds it to their request list, then sends the list from My borrowing (pages/history.php).
 require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/catalog.php';
 require __DIR__ . '/../services/requests.php';
 require __DIR__ . '/../components/book_card.php';
+require __DIR__ . '/../components/field.php';
 
 $book = find_book(record_id($_GET['id'] ?? null));
 $copies = $book === null ? [] : public_copies($book['book_id']);
@@ -16,9 +17,10 @@ if (!$copies) {
 $authors = book_author_names($book['book_id']);
 $freeCount = count(array_filter(array_column($copies, 'available')));
 $me = current_user() === null ? null : load_member('u.user_id', current_user()['user_id']);
-$problems = $me === null ? [] : request_problems($me, $book['book_id']);
-$session = $me === null ? null : open_session($me['user_id']);
-$booksCounted = $me === null ? 0 : count(counted_loans($me['user_id']));
+$problems = $me === null || $isListed ? [] : request_problems($me, $book['book_id']);
+$waiting = $me === null ? [] : waiting_request($me['user_id']);   // a request already sent and not picked up
+$myList = $me === null ? [] : request_list();
+$isListed = in_array($book['book_id'], $myList, true);
 $related = more_in_category($book['category_id'], $book['book_id']);
 $facts = array_filter([
     'Category' => $book['category'],
@@ -39,6 +41,7 @@ require __DIR__ . '/../components/header.php';
     <?php require __DIR__ . '/../components/sidebar.php'; ?>
 <?php endif; ?>
 <main class="page book-page">
+    <?php done_message(); ?>
     <div class="page-top">
         <a class="button light" href="<?= e(url($viewer !== null && !$topIsStaff ? 'pages/dashboard.php#browse' : 'pages/catalog.php')) ?>" data-back><?= icon('go') ?>Back to the books</a>
         <p class="muted"><?= e($book['category']) ?> · <?= e($book['title']) ?></p>
@@ -64,9 +67,30 @@ require __DIR__ . '/../components/header.php';
                     <a class="button" href="<?= e(url('auth/login.php')) ?>">Log in to borrow</a>
                     <a class="button light" href="<?= e(url('auth/signup.php')) ?>">Sign up</a>
                     <p class="hint"><?= $freeCount > 0 ? 'You can read it inside for free.' : 'No copy is available right now.' ?></p>
+                <?php elseif ($waiting): ?>
+                    <div class="note-box">
+                        <?= icon('clock') ?>
+                        <p><strong>You have a request waiting.</strong> <?= e(count($waiting) === 1 ? '1 book' : count($waiting) . ' books') ?>. Pick it up, or cancel it to make a new one.</p>
+                    </div>
+                    <a class="button light" href="<?= e(url('pages/history.php?view=requests')) ?>#loans"><?= icon('cart') ?>See my request</a>
+                <?php elseif ($isListed): ?>
+                    <a class="button" href="<?= e(url('pages/history.php')) ?>#request"><?= icon('cart') ?>In your request: send it</a>
+                    <form method="post" data-api="<?= e(url('api/requests.php')) ?>">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="remove">
+                        <input type="hidden" name="from" value="book">
+                        <input type="hidden" name="book" value="<?= e($book['book_id']) ?>">
+                        <button class="button light" type="submit"><?= icon('close') ?>Take it out</button>
+                    </form>
+                    <p class="hint">Add more books from their pages, then send them together. <?= e(count($myList)) ?> of <?= e($me['max_books']) ?> picked.</p>
                 <?php elseif (!$problems): ?>
-                    <button type="button" class="big-button" command="show-modal" commandfor="borrow" data-open="borrow"><?= icon('cart') ?>Request it</button>
-                    <p class="hint">Or take it from the shelf and bring it to the desk.</p>
+                    <form method="post" data-api="<?= e(url('api/requests.php')) ?>">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="add">
+                        <input type="hidden" name="book" value="<?= e($book['book_id']) ?>">
+                        <button type="submit" class="button"><?= icon('cart') ?>Add to my request</button>
+                    </form>
+                    <p class="hint"><?= $myList ? e(count($myList) . ' already in your request. ') : '' ?>Pick up to <?= e($me['max_books']) ?> books, then send them as one request. Or take it from the shelf and bring it to the desk.</p>
                 <?php else: ?>
                     <div class="note-box">
                         <?= icon('alert') ?>
@@ -123,39 +147,6 @@ require __DIR__ . '/../components/header.php';
         </section>
     <?php endif; ?>
 
-    <?php if ($me !== null && !$problems): ?>
-        <dialog class="sheet borrow" id="borrow" aria-labelledby="borrow_title">
-            <div class="sheet-book">
-                <?php book_cover($book); ?>
-                <div>
-                    <h2 id="borrow_title">Request this book</h2>
-                    <p><strong><?= e($book['title']) ?></strong><br><span class="muted"><?= e(implode(', ', $authors)) ?></span></p>
-                </div>
-            </div>
-            <dl class="sheet-details">
-                <dt>For</dt><dd><?= e("{$me['first_name']} {$me['last_name']}") ?>, <?= e(strtolower(label_of($me['member_type']))) ?></dd>
-                <dt>Books</dt><dd><?= e($booksCounted + 1) ?> of <?= e($me['max_books']) ?> after this one</dd>
-                <dt>Pick up</dt><dd>At the front desk. We send a message when it is ready, then it waits <?= e(setting_int('pickup_days')) ?> days.</dd>
-                <dt>Due</dt><dd>
-                    <?php if (($session['due_at'] ?? null) !== null): ?>
-                        It joins your open borrowing, so it is due <?= e(format_date($session['due_at'])) ?>.
-                    <?php else: ?>
-                        <?= e($me['loan_days']) ?> days after you pick it up.
-                    <?php endif; ?>
-                </dd>
-            </dl>
-            <p class="hint">Your account is all we need. Bring your library card (the QR code in the app) to the desk.</p>
-            <form method="post" data-api="<?= e(url('api/requests.php')) ?>">
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="request">
-                <input type="hidden" name="book" value="<?= e($book['book_id']) ?>">
-                <div class="sheet-actions">
-                    <button class="plain" type="button" command="close" commandfor="borrow" data-close>Not now</button>
-                    <button type="submit">Request it</button>
-                </div>
-            </form>
-        </dialog>
-    <?php endif; ?>
 </main>
 <?php if ($topIsStaff): ?>
 </div>

@@ -62,7 +62,7 @@ $landGlow = ['free.', 'home.', 'next?'];
 
             <?php if ($shelf): ?>
                 <div class="bookcase" id="bookcase">
-                    <p class="shelf-sign" aria-hidden="true"><?= icon('shelf') ?>Sorted by call number</p>
+                    <p class="bookcase-sign" aria-hidden="true"><?= icon('shelf') ?>Sorted by call number</p>
                     <?php foreach (array_chunk($shelf, (int) ceil(count($shelf) / 2)) as $landRow => $landBooks): ?>
                         <div class="shelf-row">
                             <?php foreach ($landBooks as $landIndex => $row): ?>
@@ -165,15 +165,15 @@ $landGlow = ['free.', 'home.', 'next?'];
             </ol>
         </div>
         <div class="card-stage reveal" aria-hidden="true">
-            <div class="library-card" id="library_card">
-                <div class="library-card-top"><span class="mark"><?= icon('book') ?></span><span><?= e(setting('library_name')) ?></span></div>
-                <div class="library-card-body">
+            <div class="sample-card" id="sample_card">
+                <div class="sample-card-top"><span class="mark"><?= icon('book') ?></span><span><?= e(setting('library_name')) ?></span></div>
+                <div class="sample-card-body">
                     <div>
                         <small>Library card</small>
                         <strong><?= e($me === null ? 'Your name here' : "{$me['first_name']} {$me['last_name']}") ?></strong>
-                        <span class="card-no">3F2A-91C0-7B44</span>
+                        <span class="sample-card-no">3F2A-91C0-7B44</span>
                     </div>
-                    <span class="card-qr"><?= qr_svg('3F2A-91C0-7B44') ?></span>
+                    <span class="sample-card-qr"><?= qr_svg('3F2A-91C0-7B44') ?></span>
                 </div>
                 <span class="card-shine"></span>
             </div>

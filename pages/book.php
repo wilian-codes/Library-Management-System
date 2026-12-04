@@ -68,7 +68,7 @@ require __DIR__ . '/../components/header.php';
                 textarea_field('authors', 'Authors, one per line', $isNew ? '' : implode("\n", book_author_names($book['book_id'])), max: 2100);
                 ?>
                 <div class="pair">
-                    <div><?php select_field('category_id', 'Category', category_options(), $value('category_id')); ?></div>
+                    <div><?php select_field('category_id', 'Category', ($isNew ? ['' => 'Choose a category'] : []) + category_options(), $value('category_id')); ?></div>
                     <div><?php select_field('resource_type', 'Type', options_of(RESOURCE_TYPES), $isNew ? 'BOOK' : $value('resource_type')); ?></div>
                 </div>
                 <?php if ($activeCopies): ?>

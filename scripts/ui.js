@@ -641,4 +641,35 @@ document.querySelectorAll('[data-tab-set]').forEach((set) => {
     choose(tabs.find((tab) => `#${tab.dataset.tab}` === window.location.hash) ?? tabs[0], false);
     set.classList.add('is-tabbed');
 });
+
+// A button with data-copy="text" copies that text, e.g. the card number on My card.
+document.querySelectorAll('[data-copy]').forEach((button) => {
+    button.addEventListener('click', async () => {
+        const text = button.dataset.copy;
+        let copied = false;
+        try {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+        } catch {
+            // Older browsers, or a page the browser doesn't trust with the clipboard: copy from a hidden text box.
+            const box = make('textarea', '', 'unseen');
+            box.value = text;
+            box.setAttribute('readonly', '');
+            document.body.append(box);
+            box.select();
+            copied = document.execCommand('copy');
+            box.remove();
+        }
+        if (!copied) {
+            toast('Couldn\'t copy. Select the number and copy it by hand.', 'bad');
+            return;
+        }
+        const label = button.querySelector('[data-copy-label]');
+        if (label) {
+            label.textContent = 'Copied';
+            window.setTimeout(() => { label.textContent = 'Copy'; }, 2000);
+        }
+        toast(`${button.dataset.copyName ?? 'Text'} copied.`);
+    });
+});
 })();

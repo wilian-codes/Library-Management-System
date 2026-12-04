@@ -2,9 +2,10 @@
 // The reader pages: landing page when logged in, borrowing history, library card, membership and the request box.
 require __DIR__ . '/../helpers/client.php';
 $one = fn($s) => db()->query($s)->fetchColumn();
-$sess = [];
-foreach (['ben.santos', 'finn.rivers', 'kaye.torres', 'librarian'] as $n) { [, $sess[$n]] = login("$n@example.com"); }
+$sess = []; $toks = [];
+foreach (['ben.santos', 'finn.rivers', 'kaye.torres', 'librarian', 'ana.cruz'] as $n) { [, $sess[$n]] = login("$n@example.com"); $x = $sess[$n]; $toks[$n] = token(http('pages/dashboard.php', null, $x)['body']); }
 $get = function ($p, $n, $h = []) use ($sess) { $j = $sess[$n]; return http($p, null, $j, $h); };
+$post = function ($p, $d, $n, $h = []) use ($sess, $toks) { $j = $sess[$n]; $r = http($p, $d + ['csrf_token' => $toks[$n]], $j, $h); $r['json'] = json_decode($r['body'], true); return $r; };
 $fine = fn($r, $t) => $r['code'] === 200 && str_contains($r['body'], $t) && !preg_match('/Warning:|Notice:|Fatal|Deprecated:/', $r['body']);
 
 // Landing page
@@ -44,7 +45,16 @@ $r = $get('pages/membership.php', 'finn.rivers', $chosen); check('chosen plan: s
 
 // Request box
 $bk = $one("SELECT TOP 1 b.book_id FROM dbo.libsys_books b WHERE b.deleted_at IS NULL AND EXISTS (SELECT 1 FROM dbo.libsys_book_copies c WHERE c.book_id = b.book_id AND c.status = 'AVAILABLE' AND c.deleted_at IS NULL) ORDER BY b.book_id");
-$r = $get("pages/catalog_book.php?id=$bk", 'kaye.torres'); check('book page: the request box shows what happens next', $fine($r, '<dialog class="sheet borrow" id="borrow"') && str_contains($r['body'], 'after this one') && str_contains($r['body'], 'Pick up'));
+$r = $get("pages/catalog_book.php?id=$bk", 'kaye.torres'); check('book page: add to my request', $fine($r, 'Add to my request') && !str_contains($get('pages/history.php', 'kaye.torres')['body'], 'id="request"'));
+$r = $post('api/requests.php', ['action' => 'add', 'book' => $bk], 'kaye.torres'); check('added to the list', $r['code'] === 200 && str_ends_with($r['json']['redirect'], "catalog_book.php?id=$bk&done=listed"), $r['body']);
+check('book page: in your request', $fine($get("pages/catalog_book.php?id=$bk", 'kaye.torres'), 'In your request: send it'));
+$r = $get('pages/history.php', 'kaye.torres'); check('my borrowing: the picked book, what happens next, a send button', $fine($r, 'Send request (1 book)') && str_contains($r['body'], 'after this request') && str_contains($r['body'], 'Pick up'));
+$r = $post('api/requests.php', ['action' => 'remove', 'book' => $bk], 'kaye.torres'); check('taken out', $r['code'] === 200 && !str_contains($get('pages/history.php', 'kaye.torres')['body'], 'id="request"')); $r = $post('api/requests.php', ['action' => 'remove', 'book' => $bk, 'from' => 'book'], 'kaye.torres'); check('taken out on the book page stays there', str_ends_with($r['json']['redirect'], "catalog_book.php?id=$bk&done=unlisted"));
+$post('api/requests.php', ['action' => 'add', 'book' => $bk], 'ben.santos'); $r = $get('pages/history.php', 'ben.santos'); check('my borrowing: the request joins the open borrowing', $fine($r, 'They join your open borrowing'));
+check('waiting request: no adding, see it instead', str_contains($get("pages/catalog_book.php?id=$bk", 'ana.cruz')['body'], 'You have a request waiting') && $fine($get('pages/history.php', 'ana.cruz'), 'value="cancel_all"'));
+$r = $get('pages/history.php?view=requests', 'ana.cruz'); check('requests tab: one row per request, its books in the Details box', $fine($r, 'view=requests#loans" aria-current="page"') && str_contains($r['body'], 'commandfor="request_0"') && str_contains($r['body'], 'class="request-book"') && str_contains($r['body'], 'Ready at the desk'));
+$r = $post('api/requests.php', ['action' => 'add', 'book' => $bk], 'ana.cruz'); check('waiting request: adding refused', $r['code'] === 422 && str_contains($r['body'], 'request waiting'), $r['body']);
+$r = $post('api/requests.php', ['action' => 'send'], 'kaye.torres'); check('sending an empty list refused', $r['code'] === 422 && str_contains($r['body'], 'empty'));
 $r = $get("pages/catalog_book.php?id=$bk", 'librarian'); check('book page: staff get the side menu', $fine($r, 'class="sidebar"'));
 
 // Profile

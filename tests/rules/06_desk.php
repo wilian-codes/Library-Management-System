@@ -30,7 +30,7 @@ try {
 
     echo "-- who may borrow\n"; $P = fn($n, $b = []) => borrow_problems($M($n), $b);
     check('Ben may', $P('ben.santos') === [], implode($P('ben.santos'))); check('Dino: overdue', $P('dino.garcia') === ['They have an overdue book.'], implode($P('dino.garcia')));
-    check('Mark: suspended', str_contains(implode($P('mark.reyes')), 'Suspended until')); check('Gina: replace and suspended', count($P('gina.flores')) === 2); check('Jon: HR', str_contains(implode($P('jon.navarro')), 'HR'));
+    check('Mark: suspended', str_contains(implode($P('mark.reyes')), 'Suspended until')); check('Gina: only the replacement (a Lost book gives no suspension)', count($P('gina.flores')) === 1 && str_contains(implode($P('gina.flores')), 'replace')); check('Jon: HR', str_contains(implode($P('jon.navarro')), 'HR'));
     check('Hugo: pause does not stop the desk', $P('hugo.castro') === []); check('Mia: not active, no ID', count($P('mia.salazar')) === 2, implode($P('mia.salazar'))); check('Nico: ID', $P('nico.valdez') === ['Check their company ID first.']);
     check('Amy may, Bob may', $P('amy.stone') === [] && $P('bob.hill') === []); check('Cora: no membership', $P('cora.lake') === ['They have no active membership.']); check('Dan: suspended', count($P('dan.field')) === 1); check('staff may', $P('librarian') === [] && $P('admin') === []);
     check('limit', $P('felix.tan', [999999]) === ['The limit is 3 books.'] && $P('amy.stone', [999999]) === ['The limit is 2 books.'] && $P('ben.santos', [999999]) === [] && count($P('ben.santos', [999998, 999999])) === 1);
