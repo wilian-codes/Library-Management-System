@@ -401,11 +401,10 @@ try {
     }
     audit($e['Felix'], 'RENEW', 'borrow_sessions', $s, day(-4));
 
-    // Gina: a Lost book, replacement still pending.
+    // Gina: a Lost book, replacement still pending. A Lost book gives a strike and a replacement, no suspension.
     $s = add_session($e['Gina'], day(-50), day(-50), due(-36), day(-6, '01:00:00'));
     $l = lend_and_lose($s, day(-50), day(-6, '01:00:00'), $librarian);
     penalize($e['Gina'], $s, null, 'STRIKE', 'A borrowed book became Lost', day(-6, '01:00:00'), null);
-    penalize($e['Gina'], $s, null, 'SUSPENSION', 'A Lost book counts as 30 days late', day(-6, '01:00:00'), day(24, '00:00:00'));
     penalize($e['Gina'], $s, $l, 'REPLACEMENT', 'Replace the Lost book', day(-6, '01:00:00'), day(24, '00:00:00'));
     notify($e['Gina'], 'BOOK_LOST', 'Book marked lost', 'Replace it by ' . substr(day(24), 0, 10) . '.', day(-6, '01:00:00'), "BOOK_LOST:$l");
 
@@ -433,7 +432,6 @@ try {
     $s = add_session($e['Jon'], day(-89), day(-89), due(-75), day(-45, '01:00:00'));
     $l = lend_and_lose($s, day(-89), day(-45, '01:00:00'), $librarian);
     penalize($e['Jon'], $s, null, 'STRIKE', 'A borrowed book became Lost', day(-45, '01:00:00'), null);
-    penalize($e['Jon'], $s, null, 'SUSPENSION', 'A Lost book counts as 30 days late', day(-45, '01:00:00'), day(-15, '00:00:00'), 'RESOLVED', ['resolved_at' => day(-15, '01:00:00')]);
     penalize($e['Jon'], $s, $l, 'REPLACEMENT', 'Replace the Lost book', day(-45, '01:00:00'), day(-15, '00:00:00'));
     penalize($e['Jon'], $s, $l, 'HR_REFERRAL', 'Not replaced in 30 days', day(-14, '01:00:00'), null);
 
@@ -519,7 +517,6 @@ try {
     $s = add_session($o['Gail'], day(-79), day(-79), due(-65), day(-35, '01:00:00'));
     $l = lend_and_lose($s, day(-79), day(-35, '01:00:00'), $librarian);
     penalize($o['Gail'], $s, null, 'STRIKE', 'A borrowed book became Lost', day(-35, '01:00:00'), null);
-    penalize($o['Gail'], $s, null, 'SUSPENSION', 'A Lost book counts as 30 days late', day(-35, '01:00:00'), day(-5, '00:00:00'), 'RESOLVED', ['resolved_at' => day(-5, '01:00:00')]);
     penalize($o['Gail'], $s, $l, 'REPLACEMENT', 'Replace the Lost book', day(-35, '01:00:00'), day(-5, '00:00:00'));
     penalize($o['Gail'], $s, $l, 'MEMBERSHIP_CANCELLED', 'Not replaced in 30 days', day(-4, '01:00:00'), null);
 
@@ -532,7 +529,6 @@ try {
     $s = add_session($o['Hank'], day(-84), day(-84), due(-70), day(-40, '01:00:00'));
     $l = lend_and_lose($s, day(-84), day(-40, '01:00:00'), $librarian);
     penalize($o['Hank'], $s, null, 'STRIKE', 'A borrowed book became Lost', day(-40, '01:00:00'), null);
-    penalize($o['Hank'], $s, null, 'SUSPENSION', 'A Lost book counts as 30 days late', day(-40, '01:00:00'), day(-10, '00:00:00'), 'RESOLVED', ['resolved_at' => day(-10, '01:00:00')]);
     penalize($o['Hank'], $s, $l, 'REPLACEMENT', 'Replace the Lost book', day(-40, '01:00:00'), day(-10, '00:00:00'), 'RESOLVED', ['resolved_by' => $librarian, 'resolved_at' => day(-30), 'resolution_note' => 'Paid the listed price']);
     $bookPrice = (string) value('SELECT c.listed_price FROM dbo.libsys_book_copies c JOIN dbo.libsys_loans l ON l.copy_id = c.copy_id WHERE l.loan_id = ?', [$l]);
     pay($o['Hank'], 'LOST_BOOK', $bookPrice, 'CASH', 'PAID', day(-30), ['loan_id' => $l] + $cash);

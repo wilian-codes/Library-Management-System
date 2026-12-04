@@ -84,6 +84,7 @@ function done_message(string $thing = ''): void
         'created' => 'Created.', 'saved' => 'Saved.', 'deleted' => 'Deleted.', 'sent' => 'The link was sent.',
         'renewed' => 'Renewed. The new due date is below.', 'voided' => 'Voided.',
         'requested' => 'Requested. You get a message when it is ready at the desk.', 'cancelled' => 'Cancelled.',
+        'listed' => 'Added to your request. Add more books, or send it from My borrowing.', 'unlisted' => 'Taken out of your request.',
         'chosen' => 'Plan chosen. Pay at the desk to start it.',
         'password' => 'Your password was changed. Your other devices are logged out.',
         'archived' => 'Archived. Its email, phone and employee number are free again.',

@@ -8,8 +8,8 @@ document.querySelectorAll('[data-slide]').forEach((button) => {
     });
 });
 
-// The library card turns towards the mouse, and its shine follows it.
-const card = document.getElementById('library_card');
+// The sample library card turns towards the mouse, and its shine follows it.
+const card = document.getElementById('sample_card');
 const cardStage = card?.closest('.card-stage');
 if (card && cardStage && !isStill && window.matchMedia('(hover: hover)').matches) {
     cardStage.addEventListener('pointermove', (event) => {

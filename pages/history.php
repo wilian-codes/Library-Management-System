@@ -1,9 +1,11 @@
 <?php
-// My borrowing: what the member has out now, their messages and penalties, and every loan they ever had.
-// Each row opens a box with all its details. Staff borrow too, so every role has this page.
+// My borrowing: what the member has out now, the books they picked to request (sent together as one request),
+// their messages and penalties, then two tabs: Books (every loan, one row per book) and Requests (one row per request,
+// whose box lists its books). A member has one waiting request at a time. Staff borrow too, so every role has this page.
 require __DIR__ . '/../services/bootstrap.php';
 require __DIR__ . '/../services/dashboard.php';
 require __DIR__ . '/../services/borrowing.php';
+require __DIR__ . '/../services/requests.php';
 require __DIR__ . '/../components/pagination.php';
 require __DIR__ . '/../components/field.php';
 require __DIR__ . '/../components/charts.php';
@@ -23,6 +25,15 @@ $messages = my_messages($user['user_id']);
 $penalties = my_penalties($user['user_id']);
 $date = fn(?string $value): string => $value === null ? '' : date('M j, Y', strtotime($value));
 $browse = $user['role'] === 'MEMBER' ? 'pages/dashboard.php' : 'pages/catalog.php';
+$view = query_text('view') === 'requests' ? 'requests' : 'books';
+$requests = my_requests($user['user_id']);
+$waitingIndex = array_search(true, array_column($requests, 'is_waiting'), true);
+$pickList = $waitingIndex === false ? request_list_books(request_list()) : [];   // picked on book pages, not sent yet
+$sendProblems = $pickList ? request_problems_for($me, array_column($pickList, 'book_id')) : [];
+$booksOut = count(array_filter($books, fn($row) => $row['status'] === 'BORROWED'));
+$session = open_session($user['user_id']);   // the due date the request would join
+$plural = fn(int $count): string => $count === 1 ? '1 book' : "$count books";
+$when = fn(?string $value): string => $value === null ? '' : date('M j, Y, g:i A', strtotime($value));
 
 $title = 'My borrowing';
 $scripts = ['forms.js'];
@@ -70,6 +81,62 @@ require __DIR__ . '/../components/header.php';
             </section>
         <?php endif; ?>
 
+        <?php if ($pickList || $waitingIndex !== false): ?>
+        <section class="card" id="request">
+            <div class="section-head">
+                <h2><?= $waitingIndex !== false ? 'Your request' : 'Books to request' ?><?php if ($pickList): ?> <span class="count-pill"><?= e(count($pickList)) ?></span><?php endif; ?></h2>
+            </div>
+
+            <?php if ($waitingIndex !== false): ?>
+                <div class="note-box">
+                    <?= icon('clock') ?>
+                    <p><strong>Your request is waiting.</strong> <?= e($requests[$waitingIndex]['status']) ?>. You can send a new one once you pick it up or cancel it.</p>
+                    <button class="small-button" type="button" command="show-modal" commandfor="request_<?= e($waitingIndex) ?>" data-open="request_<?= e($waitingIndex) ?>"><?= icon('go') ?>Details</button>
+                </div>
+
+            <?php else: ?>
+                <table class="data-table" data-plain>
+                    <thead><tr><th>Book</th><th>Category</th><th>Available</th><th><span class="unseen">Take out</span></th></tr></thead>
+                    <tbody>
+                    <?php foreach ($pickList as $book): ?>
+                        <tr>
+                            <td data-label="Book"><span class="request-title"><span class="mini-cover"><?php book_cover($book); ?></span><a href="<?= e(url('pages/catalog_book.php?id=' . $book['book_id'])) ?>"><strong><?= e($book['title']) ?></strong></a></span></td>
+                            <td data-label="Category"><?= e($book['category']) ?></td>
+                            <td data-label="Available"><?php if ($book['free'] > 0): ?><span class="badge ok"><?= e($book['free']) ?> on the shelf</span><?php else: ?><span class="badge bad">None now</span><?php endif; ?></td>
+                            <td class="row-end">
+                                <form method="post" data-api="<?= e(url('api/requests.php')) ?>">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="action" value="remove">
+                                    <input type="hidden" name="book" value="<?= e($book['book_id']) ?>">
+                                    <button class="small-button" type="submit"><?= icon('close') ?>Take out</button>
+                                </form>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+
+                <dl class="sheet-details">
+                    <dt>Books</dt><dd><?= e($booksOut + count($pickList)) ?> of <?= e($me['max_books']) ?> after this request<?= $booksOut ? ', counting the ' . e($plural($booksOut)) . ' you have out' : '' ?></dd>
+                    <dt>Pick up</dt><dd>At the front desk, all together. We send a message when they are ready, then they wait <?= e(setting_int('pickup_days')) ?> days.</dd>
+                    <dt>Due</dt><dd><?= ($session['due_at'] ?? null) !== null ? 'They join your open borrowing, so they are due ' . e(format_date($session['due_at'])) . '.' : e($me['loan_days']) . ' days after you pick them up.' ?></dd>
+                </dl>
+                <?php if ($sendProblems): ?>
+                    <p class="note-box"><?= icon('alert') ?><span><strong>You can't send it yet.</strong> <?= e(implode(' ', $sendProblems)) ?></span></p>
+                <?php endif; ?>
+                <div class="card-foot">
+                    <span class="muted-small">After you send it, you can't add books until you pick it up or cancel it.</span>
+                    <form method="post" data-api="<?= e(url('api/requests.php')) ?>">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="send">
+                        <button type="submit"<?= $sendProblems ? ' disabled' : '' ?>><?= icon('cart') ?>Send request (<?= e($plural(count($pickList))) ?>)</button>
+                    </form>
+                </div>
+            <?php endif; ?>
+        </section>
+
+        <?php endif; ?>
+
         <?php if ($messages || $penalties): ?>
             <div class="two">
                 <?php if ($messages): ?>
@@ -98,7 +165,11 @@ require __DIR__ . '/../components/header.php';
 
         <section class="card" id="loans">
             <div class="section-head">
-                <h2>All my loans</h2>
+                <nav class="tabs" aria-label="View">
+                    <a href="<?= e(url('pages/history.php')) ?>#loans"<?= $view === 'books' ? ' aria-current="page"' : '' ?>><?= icon('book') ?>Books</a>
+                    <a href="<?= e(url('pages/history.php?view=requests')) ?>#loans"<?= $view === 'requests' ? ' aria-current="page"' : '' ?>><?= icon('cart') ?>Requests <span class="count-pill"><?= e(count($requests)) ?></span></a>
+                </nav>
+                <?php if ($view === 'books'): ?>
                 <form class="search" method="get" role="search">
                     <?= icon('find') ?>
                     <label class="unseen" for="search">Title or call number</label>
@@ -106,7 +177,27 @@ require __DIR__ . '/../components/header.php';
                     <?php if ($filter !== 'all'): ?><input type="hidden" name="show" value="<?= e($filter) ?>"><?php endif; ?>
                     <button type="submit">Search</button>
                 </form>
+                <?php endif; ?>
             </div>
+            <?php if ($view === 'requests'): ?>
+            <?php if (!$requests): ?>
+                <div class="empty small-empty"><span class="disc"><?= icon('history') ?></span><p>No requests yet.</p></div>
+            <?php else: ?>
+                <table class="data-table rows-open">
+                    <thead><tr><th>Sent</th><th>Books</th><th data-filter>Status</th><th data-nosort><span class="unseen">Details</span></th></tr></thead>
+                    <tbody>
+                    <?php foreach ($requests as $index => $request): ?>
+                        <tr>
+                            <td data-label="Sent" data-sort="<?= e($request['sent']) ?>"><?= e($when($request['sent'])) ?></td>
+                            <td data-label="Books"><strong><?= e($plural(count($request['books']))) ?></strong><span class="cell-sub"><?= e(implode(', ', array_column($request['books'], 'title'))) ?></span></td>
+                            <td data-label="Status"><span class="badge <?= e($request['badge']) ?>"><?= e($request['status']) ?></span></td>
+                            <td class="row-end"><button class="small-button" type="button" command="show-modal" commandfor="request_<?= e($index) ?>" data-open="request_<?= e($index) ?>"><?= icon('go') ?>Details</button></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php endif; ?>
+            <?php else: ?>
             <nav class="tabs" aria-label="Show">
                 <?php foreach (HISTORY_FILTERS as $name => [$label]): ?>
                     <a href="<?= e(url('pages/history.php') . '?' . http_build_query(array_filter(['show' => $name === 'all' ? '' : $name, 'search' => $search]))) ?>"<?= $filter === $name ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
@@ -177,7 +268,54 @@ require __DIR__ . '/../components/header.php';
                     </dialog>
                 <?php endforeach; ?>
             <?php endif; ?>
+            <?php endif; ?>
         </section>
+
+        <?php foreach ($requests as $index => $request): ?>
+            <?php $box = "request_$index"; ?>
+            <dialog class="sheet wide" id="<?= e($box) ?>" aria-labelledby="<?= e($box) ?>_title">
+                <div class="sheet-head">
+                    <span class="disc"><?= icon('cart') ?></span>
+                    <div>
+                        <p class="eyebrow">Request</p>
+                        <h2 id="<?= e($box) ?>_title"><?= e($plural(count($request['books']))) ?></h2>
+                        <p class="muted">Sent <?= e($when($request['sent'])) ?></p>
+                    </div>
+                    <span class="badge big <?= e($request['badge']) ?>"><?= e($request['status']) ?></span>
+                </div>
+                <p class="muted-small">Open a book to see what happened to it.</p>
+                <div class="request-book-list">
+                    <?php foreach ($request['books'] as $loan): ?>
+                        <?php [$bookBadge, $bookStatus] = request_book_status($loan); ?>
+                        <details class="request-book">
+                            <summary>
+                                <span class="mini-cover"><?php book_cover($loan); ?></span>
+                                <span class="grow"><strong><?= e($loan['title']) ?></strong><span class="cell-sub"><?= e($loan['call_no']) ?> · <?= e($loan['category']) ?></span></span>
+                                <span class="badge <?= e($bookBadge) ?>"><?= e($bookStatus) ?></span>
+                                <?= icon('go') ?>
+                            </summary>
+                            <dl class="sheet-details">
+                                <?php foreach (['Requested' => $loan['requested_at'], 'Ready at the desk' => $loan['ready_at'], 'Pick up by' => in_array($loan['status'], ['ON_HOLD', 'EXPIRED'], true) ? $loan['pickup_by'] : null, 'Picked up' => $loan['borrowed_at'], 'Returned' => $loan['returned_at'], 'Cancelled' => $loan['cancelled_at']] as $name => $value): ?>
+                                    <?php if ($value !== null): ?><dt><?= e($name) ?></dt><dd><?= e($name === 'Pick up by' ? format_date($value) : $when($value)) ?></dd><?php endif; ?>
+                                <?php endforeach; ?>
+                                <?php if ($loan['status'] === 'DECLINED'): ?><dt>Why</dt><dd><?= e($loan['decline_reason'] ?? 'Not found on the shelf') ?></dd><?php endif; ?>
+                            </dl>
+                            <a class="small-button" href="<?= e(url('pages/catalog_book.php?id=' . $loan['book_id'])) ?>"><?= icon('book') ?>About the book</a>
+                        </details>
+                    <?php endforeach; ?>
+                </div>
+                <div class="sheet-foot">
+                    <?php if ($request['is_waiting']): ?>
+                        <form class="push-left" method="post" data-api="<?= e(url('api/requests.php')) ?>" data-confirm="Cancel your whole request (<?= e($plural(count($request['books']))) ?>)? The copies go back for others." data-confirm-yes="Cancel request" data-confirm-danger>
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="cancel_all">
+                            <button class="danger" type="submit">Cancel request</button>
+                        </form>
+                    <?php endif; ?>
+                    <button type="button" command="close" commandfor="<?= e($box) ?>" data-close>Close</button>
+                </div>
+            </dialog>
+        <?php endforeach; ?>
     </main>
 </div>
 <?php require __DIR__ . '/../components/footer.php'; ?>
